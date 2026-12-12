@@ -19,7 +19,7 @@ def ensure_packages():
         "openpyxl": "openpyxl>=3.1.0",
         "PIL": "Pillow>=10.0.0",
         "qrcode": "qrcode[pil]>=7.4.0",
-        "nest_asyncio": "nest_asyncio>=1.5.0",
+
     }
     for mod, pkg in required.items():
         try:
@@ -30,7 +30,6 @@ def ensure_packages():
 
 ensure_packages()
 
-import nest_asyncio
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 import qrcode
@@ -2028,41 +2027,51 @@ async def main():
     init_db()
     start_keep_alive_server()
 
-    while True:
-        bot = Bot(token=BOT_TOKEN)
-        try:
-            print("⏳ Telegram serveri tekshirilmoqda...", flush=True)
-            me = await asyncio.wait_for(bot.get_me(), timeout=15)
-            await asyncio.wait_for(bot.delete_webhook(drop_pending_updates=True), timeout=15)
-            print(f"✅ Bot 24/7 rejimda ishga tushdi: @{me.username} (ID: {me.id}) | ADMIN_ID: {SUPER_ADMIN_ID}", flush=True)
-
-            await dp.start_polling(
-                bot,
-                handle_signals=False,
-                polling_timeout=20,
-                allowed_updates=["message", "callback_query"],
-            )
-        except asyncio.CancelledError:
-            break
-        except Exception as exc:
-            err_name = type(exc).__name__
-            err_msg = str(exc)
-            if "Conflict" in err_name or "getUpdates" in err_msg:
-                print("⚠️ Eski ulanish bilan to'qnashuv (Conflict). 3 soniyada qayta ulaniladi...", flush=True)
-            else:
-                print(f"⚠️ Ulanish uzildi ({err_name}): {err_msg} — 5 soniyada avtomatik qayta ishga tushadi...", flush=True)
-            await asyncio.sleep(5)
-        finally:
+    bot = Bot(token=BOT_TOKEN)
+    try:
+        while True:
             try:
-                await asyncio.wait_for(bot.session.close(), timeout=5)
-            except Exception:
-                pass
+                print("⏳ Telegram serveri tekshirilmoqda...", flush=True)
+                me = await bot.get_me()
+                await bot.delete_webhook(drop_pending_updates=False)
+                print(
+                    f"✅ Bot 24/7 rejimda ishga tushdi: @{me.username} (ID: {me.id}) | ADMIN_ID: {SUPER_ADMIN_ID}",
+                    flush=True,
+                )
+
+                await dp.start_polling(
+                    bot,
+                    handle_signals=False,
+                    polling_timeout=25,
+                    allowed_updates=["message", "callback_query"],
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                err_name = type(exc).__name__
+                err_msg = str(exc)
+                if "Conflict" in err_name or "getUpdates" in err_msg:
+                    print(
+                        "⚠️ Eski ulanish bilan to'qnashuv (Conflict). 5 soniyada qayta ulaniladi...",
+                        flush=True,
+                    )
+                    await asyncio.sleep(5)
+                else:
+                    print(
+                        f"⚠️ Ulanish uzildi ({err_name}): {err_msg} — 5 soniyada avtomatik qayta ishga tushadi...",
+                        flush=True,
+                    )
+                    await asyncio.sleep(5)
+    finally:
+        try:
+            await bot.session.close()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
-    nest_asyncio.apply()
     try:
         asyncio.run(main())
-    except RuntimeError:
-        loop = asyncio.get_event_loop()
-        loop.run_until_complete(main())
+    except KeyboardInterrupt:
+        pass
+    
