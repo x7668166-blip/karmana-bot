@@ -2221,8 +2221,8 @@ async def open_abitur_card_handler(message: Message) -> None:
 
 if __name__ == "__main__":
         init_abitur_card_tables()
-    try:
-        asyncio.run(main())
+        try:
+            asyncio.run(main())
     except KeyboardInterrupt:
         pass
     
