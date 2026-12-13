@@ -2115,7 +2115,7 @@ def get_abitur_stats(user_id: int, db_path: str = "Karmana_talim_pro.db") -> dic
     cur.execute("SELECT * FROM abitur_profiles WHERE user_id = ?", (user_id,))
     profile_row = cur.fetchone()
     cur.execute(
-        "SELECT * FROM abitur_results WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+        "SELECT * FROM test_results WHERE user_id = ? ORDER BY id DESC LIMIT 20",
         (user_id,),
     )
     rows = cur.fetchall()
