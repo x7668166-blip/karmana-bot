@@ -2115,27 +2115,26 @@ def get_abitur_stats(user_id: int, db_path: str = "Karmana_talim_pro.db") -> dic
     cur.execute("SELECT * FROM abitur_profiles WHERE user_id = ?", (user_id,))
     profile_row = cur.fetchone()
             cur.execute("""
-            CREATE TABLE IF NOT EXISTS test_results (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                full_name TEXT DEFAULT '',
-                role TEXT DEFAULT '',
-                school TEXT DEFAULT '',
-                category TEXT DEFAULT '',
-                subject TEXT DEFAULT '',
-                attempt_mode TEXT DEFAULT '',
-                correct_count INTEGER DEFAULT 0,
-                total_questions INTEGER DEFAULT 0,
-                score REAL DEFAULT 0.0,
-                max_score REAL DEFAULT 0.0,
-                percent REAL DEFAULT 0.0,
-                duration_sec INTEGER DEFAULT 0,
-                ai_summary TEXT DEFAULT '',
-                cert_code TEXT DEFAULT '',
-                created_at TEXT DEFAULT ''
-            )
-        """)
-
+                CREATE TABLE IF NOT EXISTS test_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    full_name TEXT DEFAULT '',
+    role TEXT DEFAULT '',
+    school TEXT DEFAULT '',
+    category TEXT DEFAULT '',
+    subject TEXT DEFAULT '',
+    attempt_mode TEXT DEFAULT '',
+    correct_count INTEGER DEFAULT 0,
+    total_questions INTEGER DEFAULT 0,
+    score REAL DEFAULT 0.0,
+    max_score REAL DEFAULT 0.0,
+    percent REAL DEFAULT 0.0,
+    duration_sec INTEGER DEFAULT 0,
+    ai_summary TEXT DEFAULT '',
+    cert_code TEXT DEFAULT '',
+    created_at TEXT DEFAULT ''
+                )
+            """)
     cur.execute(
         "SELECT * FROM test_results WHERE user_id = ? ORDER BY id DESC LIMIT 20",
         (user_id,),
