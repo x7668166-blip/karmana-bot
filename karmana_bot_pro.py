@@ -2134,7 +2134,7 @@ ai_summary TEXT DEFAULT '',
 cert_code TEXT DEFAULT '',
 created_at TEXT DEFAULT ''
 )
-        """)
+        """) 
         cur.execute(
             "SELECT * FROM test_results WHERE user_id = ? ORDER BY id DESC LIMIT 20",
                 (user_id,),
