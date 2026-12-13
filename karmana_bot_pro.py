@@ -2068,8 +2068,159 @@ async def main():
         except Exception:
             pass
 
+def init_abitur_card_tables(db_path: str = "Karmana_talim_pro.db") -> None:
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS abitur_profiles (
+            user_id INTEGER PRIMARY KEY,
+            full_name TEXT DEFAULT '',
+            school_info TEXT DEFAULT '',
+            target_uz_uni TEXT DEFAULT '',
+            target_uz_major TEXT DEFAULT '',
+            target_score REAL DEFAULT 0.0,
+            intl_goal TEXT DEFAULT 'IELTS / CEFR / Xalqaro grant',
+            intl_current TEXT DEFAULT 'Belgilanmagan',
+            intl_target TEXT DEFAULT 'Belgilanmagan',
+            last_ai_analysis TEXT DEFAULT '',
+            updated_at TEXT DEFAULT ''
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS abitur_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            test_type TEXT DEFAULT 'blok_test',
+            subjects_summary TEXT DEFAULT '',
+            score REAL NOT NULL,
+            max_score REAL NOT NULL DEFAULT 189.0,
+            correct_count INTEGER DEFAULT 0,
+            total_count INTEGER DEFAULT 0,
+            created_at TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
+def get_abitur_stats(user_id: int, db_path: str = "Karmana_talim_pro.db") -> dict:
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM abitur_profiles WHERE user_id = ?", (user_id,))
+    profile_row = cur.fetchone()
+    cur.execute(
+        "SELECT * FROM abitur_results WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+        (user_id,),
+    )
+    rows = cur.fetchall()
+    conn.close()
+
+    profile = dict(profile_row) if profile_row else {
+        "user_id": user_id,
+        "full_name": "",
+        "school_info": "",
+        "target_uz_uni": "",
+        "target_uz_major": "",
+        "target_score": 0.0,
+        "intl_goal": "IELTS / CEFR / Xalqaro grant",
+        "intl_current": "Belgilanmagan",
+        "intl_target": "Belgilanmagan",
+        "last_ai_analysis": "",
+        "updated_at": "",
+    }
+    if not rows:
+        return {
+            "profile": profile,
+            "count": 0,
+            "latest": None,
+            "avg_score": 0.0,
+            "best_score": 0.0,
+            "trend_diff": 0.0,
+        }
+
+    scores = [float(r["score"]) for r in rows]
+    trend_diff = round(float(rows[0]["score"]) - float(rows[1]["score"]), 1) if len(scores) >= 2 else 0.0
+    return {
+        "profile": profile,
+        "count": len(scores),
+        "latest": dict(rows[0]),
+        "avg_score": round(sum(scores) / len(scores), 1),
+        "best_score": round(max(scores), 1),
+        "trend_diff": trend_diff,
+    }
+
+
+def _fallback_ai_analysis(stats: dict) -> str:
+    latest = stats.get("latest")
+    profile = stats.get("profile") or {}
+    if not latest:
+        return (
+            "Hali test natijalari qayd etilmagan. Ilk blok yoki fan testini ishlang — "
+            "shundan so‘ng ballaringiz o‘sishi, OTM imkoniyatlari va xalqaro tayyorgarlik tahlili chiqadi."
+        )
+
+    cur_score = float(latest["score"])
+    max_score = float(latest.get("max_score") or 189.0)
+    pct = round((cur_score / max_score) * 100, 1) if max_score > 0 else 0.0
+
+    if pct >= 75:
+        uz_hint = "Yuqori ko‘rsatkich: grant va yetakchi yo‘nalishlar uchun kuchli zamin (orientir tahlil)."
+    elif pct >= 55:
+        uz_hint = "O‘rtachadan yuqori: ko‘plab OTMlarda kontrakt va ayrim grantlar uchun yaxshi bosqich (orientir tahlil)."
+    else:
+        uz_hint = "Tayyorgarlik bosqichi: mavzu bo‘shliqlarini yopish va ballni oshirish ustida ishlash tavsiya etiladi."
+
+    return (
+        f"• Ball tahlili: Oxirgi natija {cur_score}/{max_score} ({pct}%), o‘rtacha {stats['avg_score']}, rekord {stats['best_score']}.\n"
+        f"• O‘zbekiston OTM: {uz_hint}\n"
+        f"• Xalqaro ta’lim: {profile.get('intl_goal') or 'IELTS / CEFR / Grant'} — joriy: {profile.get('intl_current') or 'Belgilanmagan'}, maqsad: {profile.get('intl_target') or 'Belgilanmagan'}."
+    )
+
+
+def format_abitur_card_message(user_id: int, full_name_fallback: str = "") -> str:
+    stats = get_abitur_stats(user_id)
+    profile = stats["profile"]
+    latest = stats["latest"]
+
+    name = (profile.get("full_name") or full_name_fallback or "Abituriyent").strip()
+    school = (profile.get("school_info") or "Ko‘rsatilmagan").strip()
+    trend = stats["trend_diff"]
+    trend_str = f"+{trend}" if trend > 0 else str(trend)
+
+    if latest:
+        last_line = f"• Oxirgi test: <b>{latest['score']}</b> / {latest['max_score']} ball ({latest['created_at']})"
+    else:
+        last_line = "• Oxirgi test: hali ishlanmagan"
+
+    ai_block = profile.get("last_ai_analysis") or _fallback_ai_analysis(stats)
+
+    return (
+        f"🪪 <b>ABITURIYENT KARTASI</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"👤 <b>Ismi:</b> {name}\n"
+        f"🏫 <b>Maktab / Sinf:</b> {school}\n\n"
+        f"📊 <b>Ballar hisobi:</b>\n"
+        f"{last_line}\n"
+        f"• O‘rtacha: <b>{stats['avg_score']}</b> | Rekord: <b>{stats['best_score']}</b>\n"
+        f"• Testlar soni: <b>{stats['count']} ta</b> | O‘zgarish: <b>{trend_str}</b>\n\n"
+        f"🇺🇿 <b>O‘zbekiston OTM maqsadi:</b> {profile.get('target_uz_uni') or 'Belgilanmagan'}\n"
+        f"🌍 <b>Xalqaro ta’lim:</b> {profile.get('intl_current') or 'Belgilanmagan'} → {profile.get('intl_target') or 'Belgilanmagan'}\n\n"
+        f"🤖 <b>AI Tahlil:</b>\n"
+        f"{ai_block}"
+    )
+
+
+@dp.message(F.text == "🪪 Abituriyent kartasi")
+async def open_abitur_card_handler(message: Message) -> None:
+    text = format_abitur_card_message(
+        user_id=message.from_user.id,
+        full_name_fallback=message.from_user.full_name or "",
+    )
+    await message.answer(text, parse_mode="HTML")
 
 if __name__ == "__main__":
+        init_abitur_card_tables()
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
