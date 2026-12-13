@@ -2223,6 +2223,6 @@ if __name__ == "__main__":
         init_abitur_card_tables()
         try:
             asyncio.run(main())
-    except KeyboardInterrupt:
+        except KeyboardInterrupt:
         pass
     
