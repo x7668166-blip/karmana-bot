@@ -75,7 +75,7 @@ def start_keep_alive_server():
     try:
         server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+        thread.start()        
         print(f"🌐 24/7 Keep-Alive server {port}-portda ishga tushdi.", flush=True)
     except Exception as exc:
         print(f"ℹ️ Keep-Alive server ogohlantirishi: {exc}", flush=True)
