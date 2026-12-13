@@ -2022,15 +2022,11 @@ async def fallback_handler(message: Message, state: FSMContext):
                         full_name_fallback=message.from_user.full_name,
                     )
                     await message.answer(text, parse_mode="HTML")
-                 else:
+                else:
                     await message.answer(
                         "Quyidagi menyudan kerakli bo'limni tanlang:",
                         reply_markup=main_menu_keyboard(uid),
                     ) 
-
-            
-
-
 async def main():
     """24/7 rejimda bazani tayyorlaydi, HTTP keep-alive va Telegram pollingni uzluksiz yuritadi."""
     init_db()
