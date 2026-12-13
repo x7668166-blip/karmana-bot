@@ -2016,8 +2016,8 @@ async def fallback_handler(message: Message, state: FSMContext):
         if not user and not _is_admin_user(uid):
             await _start_registration_flow(message, state)
             else:
-                if message.text and "Abituriyent kartasi" in message.text:
-                        text = format_abitur_card_message(
+            if message.text and "Abituriyent kartasi" in message.text:
+            text = format_abitur_card_message(
                         user_id=message.from_user.id,
                         full_name_fallback=message.from_user.full_name,
                     )
