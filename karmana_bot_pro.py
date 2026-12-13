@@ -1130,7 +1130,7 @@ def student_menu_keyboard() -> ReplyKeyboardMarkup:
     """O'quvchi menyusini qaytaradi."""
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="🎯 Abituriyent shtabi (Blok test)")],
+            [KeyboardButton(text="🎯 Abituriyent shtabi (Blok test)")], KeyboardButton(text="🪪 Abituriyent kartasi")],
             [KeyboardButton(text="🏅 Fan olimpiadalari"), KeyboardButton(text="🏆 TOP-10 Liderlar")],
             [KeyboardButton(text="⬅️ Asosiy menyu")],
         ],
