@@ -2220,9 +2220,9 @@ async def open_abitur_card_handler(message: Message) -> None:
     await message.answer(text, parse_mode="HTML")
 
 if __name__ == "__main__":
-        init_abitur_card_tables()
-        try:
-            asyncio.run(main())
-        except KeyboardInterrupt:
+    init_abitur_card_tables()
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
         pass
     
