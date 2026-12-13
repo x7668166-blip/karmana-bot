@@ -2022,17 +2022,11 @@ async def fallback_handler(message: Message, state: FSMContext):
                         full_name_fallback=message.from_user.full_name,
                     )
                     await message.answer(text, parse_mode="HTML")
-                else:
+                 else:
                     await message.answer(
                         "Quyidagi menyudan kerakli bo'limni tanlang:",
                         reply_markup=main_menu_keyboard(uid),
                     ) 
-                await message.answer(text, parse_mode="HTML")
-        else:
-                await message.answer(
-                    "Quyidagi menyudan kerakli bo'limni tanlang:",
-                    reply_markup=main_menu_keyboard(uid),
-                )
 
             
 
