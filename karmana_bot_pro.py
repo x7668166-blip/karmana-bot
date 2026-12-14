@@ -2136,27 +2136,27 @@ created_at TEXT DEFAULT ''
 )
         """) 
     cur.execute(
-        """
-        CREATE TABLE IF NOT EXISTS test_results (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER,
-            total_questions INTEGER DEFAULT 0,
-            score REAL DEFAULT 0.0,
-            max_score REAL DEFAULT 0.0,
-            percent REAL DEFAULT 0.0,
-            duration_sec INTEGER DEFAULT 0,
-            ai_summary TEXT DEFAULT '',
-            cert_code TEXT DEFAULT '',
-            created_at TEXT DEFAULT ''
-        )
-        """
+    """
+    CREATE TABLE IF NOT EXISTS test_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER,
+    total_questions INTEGER DEFAULT 0,
+    score REAL DEFAULT 0.0,
+    max_score REAL DEFAULT 0.0,
+    percent REAL DEFAULT 0.0,
+    duration_sec INTEGER DEFAULT 0,
+    ai_summary TEXT DEFAULT '',
+    cert_code TEXT DEFAULT '',
+    created_at TEXT DEFAULT ''
+    )
+    """
     )
     cur.execute(
-        "SELECT * FROM test_results WHERE user_id = ? ORDER BY id DESC LIMIT 20",
-        (user_id,),
-    )
-    rows = cur.fetchall()
-    conn.close()
+    "SELECT * FROM test_results WHERE user_id = ? ORDER BY id DESC LIMIT 20",
+    (user_id,),
+)
+rows = cur.fetchall()
+conn.close()
 
 
 
