@@ -399,10 +399,8 @@
           </button>
         </div>
 
-        <!-- YASHIL / SARIQ / QIZIL XULOSA KARTALARI -->
         <div id="zoneSummaryCards" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
 
-        <!-- UMUMIY VA FANLAR KESIMIDAGI STATISTIKA PANELI -->
         <div id="allUsersStatsPanel" class="hidden p-5 rounded-2xl bg-blue-50/50 border border-blue-200 space-y-5">
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div class="p-4 rounded-2xl bg-white border border-blue-200">
@@ -444,7 +442,6 @@
           </div>
         </div>
 
-        <!-- FILTRLAR VA QIDIRUV -->
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="flex flex-wrap gap-2">
             <button type="button" id="rankFilter-all" onclick="setRankingFilter('all')" class="min-h-[40px] px-3.5 py-2 rounded-2xl text-xs font-extrabold bg-blue-700 text-white cursor-pointer">
@@ -476,7 +473,6 @@
           />
         </div>
 
-        <!-- REYTING JADVALI -->
         <div class="overflow-x-auto rounded-2xl border border-blue-200">
           <table class="w-full text-left border-collapse text-xs sm:text-sm">
             <thead class="bg-blue-100/80 text-blue-950 font-extrabold">
@@ -494,7 +490,7 @@
         </div>
       </div>
 
-      <!-- NAVOIY VILOYATI SOLISHTIRMA JADVALI (1-CHORAK YAKUNI · TUMAN/SHAHARLAR KESIMIDA) -->
+      <!-- NAVOIY VILOYATI SOLISHTIRMA JADVALI -->
       <div id="regionalComparisonSection" class="bg-white rounded-3xl p-6 sm:p-8 border-2 border-indigo-300 shadow-md space-y-5">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div class="space-y-1.5">
@@ -516,7 +512,6 @@
           </div>
         </div>
 
-        <!-- TARTIBLASH TUGMALARI VA QIDIRUV -->
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div class="flex flex-wrap gap-1.5 sm:gap-2">
             <button type="button" id="regSort-overall" onclick="setRegionalSortKey('overall')" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-indigo-700 text-white cursor-pointer">
@@ -551,7 +546,6 @@
           />
         </div>
 
-        <!-- VILOYAT SOLISHTIRMA JADVALI -->
         <div class="overflow-x-auto rounded-2xl border border-indigo-200">
           <table class="w-full text-left border-collapse text-xs sm:text-sm">
             <thead class="bg-indigo-100/80 text-indigo-950 font-extrabold">
@@ -859,37 +853,12 @@
     ]);
     const TRADITIONAL_ASSESSMENT_SCHOOLS = new Set([11, 16, 18, 19, 25, 28, 31]);
 
-    // 26 ta yangi baholashga o'tgan maktabning 1-chorak markazlashgan CHSB umumiy natijalari (%)
     const Q1_CHSB_SCORES = {
-      23: 85.2,
-      21: 84.3,
-      29: 83.5,
-      24: 83.0,
-      26: 82.8,
-      9: 82.3,
-      15: 81.4,
-      5: 81.0,
-      6: 80.7,
-      4: 80.1,
-      3: 79.8,
-      7: 79.5,
-      1: 79.3,
-      14: 76.7,
-      10: 76.3,
-      2: 75.6,
-      27: 75.6,
-      8: 74.5,
-      22: 70.8,
-      12: 70.8,
-      32: 68.6,
-      17: 67.8,
-      30: 67.0,
-      13: 66.3,
-      33: 63.7,
-      20: 61.5
+      23: 85.2, 21: 84.3, 29: 83.5, 24: 83.0, 26: 82.8, 9: 82.3, 15: 81.4, 5: 81.0, 6: 80.7, 4: 80.1,
+      3: 79.8, 7: 79.5, 1: 79.3, 14: 76.7, 10: 76.3, 2: 75.6, 27: 75.6, 8: 74.5, 22: 70.8, 12: 70.8,
+      32: 68.6, 17: 67.8, 30: 67.0, 13: 66.3, 33: 63.7, 20: 61.5
     };
 
-    // 1-chorak (2026–2027) fanlar kesimidagi reyting ko'rsatkichlari
     const Q1_SUBJECT_RANKINGS = {
       "Chet tili": {
         avg: 85.4,
@@ -959,7 +928,6 @@
       }
     };
 
-    // Navoiy viloyati: Tuman/shaharlar kesimida 1-chorak natijalari (yangi baholash maktablari)
     const REGIONAL_DISTRICTS_Q1 = [
       { rank: 1, name: "Zarafshon shahri", schoolsCount: 7, overall: 82.7, ona: 83.5, mater: 81.2, che: 90.4, fiz: 80.3, biol: 86.5, kim: 84.5 },
       { rank: 2, name: "Nurota tumani", schoolsCount: 25, overall: 82.5, ona: 81.8, mater: 81.4, che: 89.2, fiz: 80.0, biol: 87.1, kim: 86.7 },
@@ -1019,19 +987,9 @@
     }
 
     const SUBJECTS_LIST = [
-      "Matematika",
-      "Fizika",
-      "Kimyo",
-      "Biologiya",
-      "Ona tili va adabiyot",
-      "Tarix",
-      "Geografiya",
-      "Ingliz tili",
-      "Rus tili",
-      "Informatika",
-      "Huquq",
-      "Musiqa madaniyati",
-      "Jismoniy tarbiya"
+      "Matematika", "Fizika", "Kimyo", "Biologiya", "Ona tili va adabiyot",
+      "Tarix", "Geografiya", "Ingliz tili", "Rus tili", "Informatika",
+      "Huquq", "Musiqa madaniyati", "Jismoniy tarbiya"
     ];
 
     const LEADER_TOPIC_META = {
@@ -1882,7 +1840,7 @@
         const svg = `
           <svg viewBox="0 0 420 215" xmlns="http://www.w3.org/2000/svg">
             <rect x="0" y="0" width="420" height="215" rx="14" fill="#F8FAFC" stroke="#CBD5E1"/>
-            <text x="16" y="22" font-size="11" font-weight="800" fill="#1E3A8A">p–V sikl diagrammasi (Aynan shu masala chizmasi)</text>
+            <text x="16" y="22" font-size="11" font-weight="800" fill="#1E3A8A">p–V sikl diagrammasi (1 kPa · 1 L = 1 J)</text>
             <line x1="68" y1="175" x2="380" y2="175" stroke="#334155" stroke-width="2"/>
             <line x1="68" y1="175" x2="68" y2="34" stroke="#334155" stroke-width="2"/>
             <text x="360" y="194" font-size="11" font-weight="700">V (L)</text>
@@ -2168,11 +2126,10 @@
       "Biologiya": [
         () => {
           const aa = randInt(30, 90);
-          const codons = aa;
           return {
             topic: "Molekulyar biologiya · Oqsil sintezi",
             text: `Polipeptid zanjiri ${aa} ta aminokislotadan iborat bo'lsa, uni kodlovchi i-RNK dagi nukleotidlar tripletlari (kodonlar) sonini toping.`,
-            ans: `${codons} ta`,
+            ans: `${aa} ta`,
             wrong: [`${aa * 3} ta`, `${aa * 2} ta`, `${Math.round(aa / 2)} ta`],
             exp: `1 ta aminokislotani 1 ta kodon (3 ta nukleotid) kodlaydi, shuning uchun ${aa} ta kodon zarur.`
           };
@@ -2334,13 +2291,12 @@
         },
         () => {
           const n = randInt(4, 9);
-          const steps = n;
           return {
             topic: "Algoritmlar va sikllar",
             text: `Hisoblagich i = 1 dan boshlab i ≤ ${n} sharti bajarilguncha har qadamda 1 ga orttirilsa, sikl tanasi necha marta bajariladi?`,
-            ans: `${steps} marta`,
-            wrong: [`${steps - 1} marta`, `${steps + 1} marta`, `${steps * 2} marta`],
-            exp: `i = 1, 2, ..., ${n} — jami ${steps} marta bajariladi.`
+            ans: `${n} marta`,
+            wrong: [`${n - 1} marta`, `${n + 1} marta`, `${n * 2} marta`],
+            exp: `i = 1, 2, ..., ${n} — jami ${n} marta bajariladi.`
           };
         }
       ],
@@ -2785,18 +2741,11 @@
     function onWfSubjectChange() {
       const subjEl = document.getElementById("wfSubjectSelect");
       if (!subjEl) return;
-
       const selected = subjEl.value;
       if (!selected) return;
-
       state.subject = selected;
       subjEl.value = selected;
-
-      if (typeof syncRoleSelection === "function") {
-        syncRoleSelection(false);
-      } else if (typeof savePlatformState === "function") {
-        savePlatformState();
-      }
+      syncRoleSelection(false);
     }
 
     function syncRoleSelection(reloadScope = true) {
@@ -2864,11 +2813,9 @@
       const isLeader = isLeaderRole(state.role);
       const isTeacher = isTeacherRole(state.role);
 
-      if (isLeader) {
-        state.diagQuestions = generateLeader40Questions();
-      } else {
-        state.diagQuestions = generateTestSuiteForRole(state.subject, isTeacher);
-      }
+      state.diagQuestions = isLeader
+        ? generateLeader40Questions()
+        : generateTestSuiteForRole(state.subject, isTeacher);
 
       state.diagAnswers = {};
       state.diagSubmitted = false;
@@ -2880,7 +2827,7 @@
         ? "Rahbarlik va boshqaruv (Fan tanlanmaydi)"
         : state.subject;
       document.getElementById("diagRoleTag").textContent = isLeader
-        ? `Maktab rahbari · 2.5 ball/savol`
+        ? "Maktab rahbari · 2.5 ball/savol"
         : isTeacher
         ? `O'qituvchi (${state.category})`
         : `O'quvchi · ${state.grade} (${state.age} yosh) · BBA/DTM`;
@@ -3309,7 +3256,6 @@
       showToast(`Test yakunlandi: ${score} / ${maxScore} ball`);
     }
 
-    // 100.0 BALLIK MAKTABLAR REYTINGI, YASHIL/SARIQ/QIZIL TASNIF, FANLAR TAHLILI VA VILOYAT SOLISHTIRMA JADVALI
     function build33SchoolsList() {
       const records = getStoredResults();
       const list = [];
@@ -3687,6 +3633,10 @@
       const pct = computeSafePercent(total, 189);
       const comboLabel = `${state.abitCombo.main1} + ${state.abitCombo.main2} (Abituriyent 90)`;
 
+      state.xp += Math.max(20, Math.round((total / 189) * 50));
+      updateZuhraHeader();
+      savePlatformState();
+
       appendResultRecord({
         schoolId: state.schoolId,
         system: getSchoolSystemLabel(state.schoolId),
@@ -3790,16 +3740,8 @@
 
     function randomizeContestTeamsWithAI() {
       const namesPool = [
-        "Mirzayev Alisher",
-        "Sultonova Kamola",
-        "Ergashev Sherzod",
-        "Xolmatova Shahzoda",
-        "Rahmonov Bobur",
-        "Tursunova Malika",
-        "Ismoilov Otabek",
-        "Nurmurodova Durdona",
-        "Qobilov Sanjar",
-        "Yusupova Gulnoza"
+        "Mirzayev Alisher", "Sultonova Kamola", "Ergashev Sherzod", "Xolmatova Shahzoda", "Rahmonov Bobur",
+        "Tursunova Malika", "Ismoilov Otabek", "Nurmurodova Durdona", "Qobilov Sanjar", "Yusupova Gulnoza"
       ];
       const gradesPool = ["8-sinf", "9-sinf", "10-sinf", "11-sinf"];
       const shuf = shuffleCopy(namesPool);
@@ -3895,7 +3837,7 @@
         {
           prompt: "So'zlarni to'g'ri tartibda joylashtiring (First Conditional):",
           chunks: ["study", "will", "you", "pass", "if", "hard"],
-          correctSentence: "If you study hard will pass"
+          correctSentence: "If you study hard you will pass"
         }
       ]
     };
@@ -3905,8 +3847,7 @@
       dialogueIdx: 0,
       grammarIdx: 0,
       grammarPicked: [],
-      funScore: 0,
-      funPair: null
+      funScore: 0
     };
 
     function setLabTab(tab) {
@@ -3920,164 +3861,152 @@
             : "min-h-[42px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold bg-purple-50 text-purple-900 border border-purple-200 cursor-pointer";
       });
       savePlatformState();
-      renderLangLab();
+      renderLanguageLab();
     }
 
-    function renderLangLab() {
+    function renderLanguageLab() {
       const box = document.getElementById("langLabWorkspace");
-      if (!box) return;
+      const tab = state.labTab;
 
-      if (state.labTab === "vocab") {
+      if (tab === "vocab") {
         const item = LAB_BANK.vocab[labState.vocabIdx % LAB_BANK.vocab.length];
         box.innerHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-700 text-white">LUG'AT SPRINTI · SO'Z #${labState.vocabIdx + 1}</span>
-            <button type="button" onclick="labState.vocabIdx++; renderLangLab();" class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-extrabold text-purple-900 cursor-pointer">
-              Keyingi so'z →
-            </button>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-purple-800 uppercase">Lug'at sprinti · So'z #${labState.vocabIdx + 1}</span>
+            <button type="button" onclick="labState.vocabIdx++; renderLanguageLab();" class="px-3 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-900 cursor-pointer">Keyingi so'z →</button>
           </div>
-          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-purple-200 space-y-2">
-            <div class="text-xl sm:text-2xl font-black text-purple-950">${item.word}</div>
-            <p class="text-xs sm:text-sm text-slate-600">Izoh: <strong>${item.hint}</strong></p>
-            <div class="flex flex-col sm:flex-row gap-2 pt-2">
-              <input id="labVocabInput" type="text" placeholder="O'zbekcha ma'nosini yozing..." class="min-h-[44px] flex-1 p-3 rounded-xl border border-purple-300 text-xs sm:text-sm font-semibold" />
-              <button type="button" onclick="checkLabVocab('${item.ans}')" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
-                Tekshirish
-              </button>
-            </div>
-            <p id="labVocabFeedback" class="text-xs sm:text-sm font-bold text-purple-900 pt-1"></p>
+          <div class="text-2xl font-black text-purple-950">${item.word}</div>
+          <p class="text-xs text-slate-600">Izoh: ${item.hint}</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="vocabAnswerInput" type="text" placeholder="O'zbekcha tarjimasini yozing (masalan: ${item.ans})..." class="flex-1 p-2.5 rounded-xl border border-purple-200 bg-white text-sm" />
+            <button type="button" onclick="checkVocabAnswer('${item.ans}')" class="px-4 py-2.5 rounded-xl bg-purple-700 text-white text-xs font-extrabold cursor-pointer">Tekshirish</button>
           </div>
+          <div id="vocabFeedback" class="text-xs font-bold text-purple-900"></div>
         `;
-      } else if (state.labTab === "dialogue") {
+      } else if (tab === "dialogue") {
         const d = LAB_BANK.dialogue[labState.dialogueIdx % LAB_BANK.dialogue.length];
+        const choices = shuffleCopy([
+          { text: d.good, ok: true, note: d.goodNote },
+          { text: d.bad, ok: false, note: d.badNote }
+        ]);
         box.innerHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-fuchsia-700 text-white">SAVOL-JAVOB · DIALOG #${labState.dialogueIdx + 1}</span>
-            <button type="button" onclick="labState.dialogueIdx++; renderLangLab();" class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-extrabold text-purple-900 cursor-pointer">
-              Keyingi dialog →
-            </button>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-purple-800 uppercase">Savol-javob simulyatori</span>
+            <button type="button" onclick="labState.dialogueIdx++; renderLanguageLab();" class="px-3 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-900 cursor-pointer">Yangi dialog →</button>
           </div>
-          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-purple-200 space-y-3">
-            <p class="text-xs sm:text-sm font-extrabold text-slate-900">Suhbatdosh: "${d.partner}"</p>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <button type="button" onclick="showDialogueReply(true, '${d.goodNote.replace(/'/g, "\\'")}')" class="min-h-[48px] text-left p-3.5 rounded-xl border border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100 text-xs sm:text-sm font-bold text-emerald-950 cursor-pointer">
-                "${d.good}"
-              </button>
-              <button type="button" onclick="showDialogueReply(false, '${d.badNote.replace(/'/g, "\\'")}')" class="min-h-[48px] text-left p-3.5 rounded-xl border border-rose-300 bg-rose-50/70 hover:bg-rose-100 text-xs sm:text-sm font-bold text-rose-950 cursor-pointer">
-                "${d.bad}"
-              </button>
-            </div>
-            <p id="labDialogueFeedback" class="text-xs sm:text-sm font-bold text-purple-950"></p>
+          <div class="p-3.5 rounded-xl bg-white border border-purple-200 font-bold text-slate-900">
+            Suhbatdosh: "${d.partner}"
           </div>
+          <div class="space-y-2">
+            ${choices
+              .map(
+                c => `<button type="button" onclick="showDialogueReply(${c.ok}, '${c.note.replace(/'/g, "\\'")}')" class="w-full text-left p-3 rounded-xl bg-white hover:bg-purple-50 border border-purple-200 text-xs sm:text-sm font-semibold cursor-pointer">${c.text}</button>`
+              )
+              .join("")}
+          </div>
+          <div id="dialogueFeedback" class="text-xs font-bold"></div>
         `;
-      } else if (state.labTab === "grammar") {
+      } else if (tab === "grammar") {
         const g = LAB_BANK.grammar[labState.grammarIdx % LAB_BANK.grammar.length];
-        const assembled = labState.grammarPicked.join(" ");
+        const pickedStr = labState.grammarPicked.join(" ");
         box.innerHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-800 text-white">GRAMMATIKA KONSTRUKTORI</span>
-            <button type="button" onclick="labState.grammarIdx++; labState.grammarPicked=[]; renderLangLab();" class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-extrabold text-purple-900 cursor-pointer">
-              Yangi gap →
-            </button>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-purple-800 uppercase">Grammatika konstruktori</span>
+            <button type="button" onclick="labState.grammarIdx++; labState.grammarPicked = []; renderLanguageLab();" class="px-3 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-900 cursor-pointer">Keyingi gap →</button>
           </div>
-          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-purple-200 space-y-3">
-            <p class="text-xs sm:text-sm font-bold text-slate-800">${g.prompt}</p>
-            <div class="flex flex-wrap gap-2">
-              ${g.chunks
-                .map(
-                  ch => `<button type="button" onclick="pickGrammarChunk('${ch}')" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-950 text-xs sm:text-sm font-extrabold cursor-pointer">${ch}</button>`
-                )
-                .join("")}
-            </div>
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 min-h-[44px] text-xs sm:text-sm font-extrabold text-slate-900">
-              Yig'ilgan gap: ${assembled || "..."}
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="checkGrammarSentence('${g.correctSentence}')" class="min-h-[42px] px-4 py-2 rounded-xl bg-purple-700 text-white text-xs sm:text-sm font-extrabold cursor-pointer">Tekshirish</button>
-              <button type="button" onclick="labState.grammarPicked=[]; renderLangLab();" class="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs sm:text-sm font-bold cursor-pointer">Tozalash</button>
-            </div>
-            <p id="labGrammarFeedback" class="text-xs sm:text-sm font-bold text-purple-950"></p>
+          <p class="font-bold text-slate-900">${g.prompt}</p>
+          <div class="flex flex-wrap gap-2">
+            ${g.chunks
+              .map(
+                ch => `<button type="button" onclick="addGrammarChunk('${ch}')" class="px-3 py-1.5 rounded-xl bg-white hover:bg-purple-100 border border-purple-300 text-xs font-extrabold text-purple-950 cursor-pointer">${ch}</button>`
+              )
+              .join("")}
           </div>
+          <div class="p-3 rounded-xl bg-white border border-purple-200 min-h-[44px] font-bold text-blue-950">
+            ${pickedStr || "So'zlarni bosing..."}
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="checkGrammarSentence('${g.correctSentence}')" class="px-4 py-2 rounded-xl bg-purple-700 text-white text-xs font-extrabold cursor-pointer">Gapni tekshirish</button>
+            <button type="button" onclick="labState.grammarPicked = []; renderLanguageLab();" class="px-3 py-2 rounded-xl bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer">Tozalash</button>
+          </div>
+          <div id="grammarFeedback" class="text-xs font-bold"></div>
         `;
       } else {
-        const pairs = [
-          { en: "Knowledge", uz: "Bilim", wrong: "Safar" },
-          { en: "Future", uz: "Kelajak", wrong: "O'tmish" },
-          { en: "Success", uz: "Muvaffaqiyat", wrong: "Xato" },
-          { en: "Discovery", uz: "Kashfiyot", wrong: "Savol" }
-        ];
-        const cur = pairs[Math.abs(labState.funScore) % pairs.length];
-        const choices = shuffleCopy([cur.uz, cur.wrong]);
         box.innerHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-fuchsia-700 text-white">ZERIKISHGA QARSHI TEZKOR O'YIN</span>
-            <span class="text-xs sm:text-sm font-extrabold text-purple-950">Ball: ${labState.funScore}</span>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-purple-800 uppercase">Tezkor inglizcha mini-o'yin</span>
+            <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-extrabold">Ball: ${labState.funScore}</span>
           </div>
-          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-purple-200 space-y-3">
-            <p class="text-xs sm:text-sm text-slate-600">Qaysi tarjima <strong>"${cur.en}"</strong> so'ziga mos?</p>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              ${choices
-                .map(
-                  ch => `<button type="button" onclick="playFunChoice('${ch === cur.uz}')" class="min-h-[48px] p-3.5 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 text-xs sm:text-sm font-extrabold text-purple-950 cursor-pointer">${ch}</button>`
-                )
-                .join("")}
-            </div>
+          <p class="font-bold text-slate-900">"Knowledge is power" iborasining o'zbekcha ma'nosi qaysi?</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button type="button" onclick="scoreFunGame(true)" class="p-3 rounded-xl bg-white hover:bg-emerald-50 border border-purple-200 text-xs font-bold text-left cursor-pointer">Bilim — kuchdir</button>
+            <button type="button" onclick="scoreFunGame(false)" class="p-3 rounded-xl bg-white hover:bg-rose-50 border border-purple-200 text-xs font-bold text-left cursor-pointer">Vaqt — oltindir</button>
           </div>
+          <div id="funGameFeedback" class="text-xs font-bold"></div>
         `;
       }
     }
 
-    function checkLabVocab(expected) {
-      const val = (document.getElementById("labVocabInput").value || "").trim().toLowerCase();
-      const fb = document.getElementById("labVocabFeedback");
-      if (val && expected.toLowerCase().includes(val)) {
-        fb.textContent = `To'g'ri! "${expected}" (+15 XP)`;
-        state.xp += 15;
+    function checkVocabAnswer(expected) {
+      const val = (document.getElementById("vocabAnswerInput").value || "").trim().toLowerCase();
+      const fb = document.getElementById("vocabFeedback");
+      if (!val) return;
+      if (val.includes(expected.toLowerCase())) {
+        state.xp += 10;
         updateZuhraHeader();
         savePlatformState();
+        fb.className = "text-xs font-extrabold text-emerald-700";
+        fb.textContent = `To'g'ri! "${expected}" — +10 XP qo'shildi.`;
       } else {
-        fb.textContent = `To'g'ri javob: "${expected}". Yana bir bor sinab ko'ring!`;
+        fb.className = "text-xs font-extrabold text-rose-700";
+        fb.textContent = `Yana urinib ko'ring. Kalit ma'no: "${expected}".`;
       }
     }
 
-    function showDialogueReply(isGood, note) {
-      document.getElementById("labDialogueFeedback").textContent = note;
-      if (isGood) {
+    function showDialogueReply(ok, note) {
+      const fb = document.getElementById("dialogueFeedback");
+      fb.className = ok ? "text-xs font-extrabold text-emerald-700" : "text-xs font-extrabold text-amber-800";
+      fb.textContent = note;
+      if (ok) {
         state.xp += 15;
         updateZuhraHeader();
         savePlatformState();
       }
     }
 
-    function pickGrammarChunk(ch) {
+    function addGrammarChunk(ch) {
       labState.grammarPicked.push(ch);
-      renderLangLab();
+      renderLanguageLab();
     }
 
     function checkGrammarSentence(target) {
-      const got = labState.grammarPicked.join(" ").trim();
-      const fb = document.getElementById("labGrammarFeedback");
-      if (got === target) {
-        fb.textContent = `Barakalla! To'g'ri gap: "${target}" (+20 XP)`;
-        state.xp += 20;
+      const built = labState.grammarPicked.join(" ").trim();
+      const fb = document.getElementById("grammarFeedback");
+      if (built.toLowerCase() === target.toLowerCase()) {
+        state.xp += 15;
         updateZuhraHeader();
         savePlatformState();
+        fb.className = "text-xs font-extrabold text-emerald-700";
+        fb.textContent = `Barakalla! To'g'ri gap: "${target}" (+15 XP)`;
       } else {
-        fb.textContent = `Siz yig'dingiz: "${got || "—"}" · Namuna: "${target}"`;
+        fb.className = "text-xs font-extrabold text-rose-700";
+        fb.textContent = `Hozircha: "${built}". To'g'ri tartib: "${target}".`;
       }
     }
 
-    function playFunChoice(isCorrect) {
-      if (isCorrect === "true" || isCorrect === true) {
+    function scoreFunGame(isRight) {
+      const fb = document.getElementById("funGameFeedback");
+      if (isRight) {
         labState.funScore += 10;
         state.xp += 10;
         updateZuhraHeader();
         savePlatformState();
-        showToast("To'g'ri! +10 ball va +10 XP");
+        fb.className = "text-xs font-extrabold text-emerald-700";
+        fb.textContent = "Ajoyib! +10 o'yin bali va +10 XP!";
       } else {
-        showToast("Boshqa variantni sinab ko'ring!");
+        fb.className = "text-xs font-extrabold text-rose-700";
+        fb.textContent = "\"Knowledge is power\" = \"Bilim — kuchdir\".";
       }
-      renderLangLab();
     }
 
     function getStoredResults() {
@@ -4089,25 +4018,21 @@
     }
 
     function appendResultRecord(rec) {
-      try {
-        const list = getStoredResults();
-        list.unshift({
-          ...rec,
-          timestamp: new Date().toISOString()
-        });
-        localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(list.slice(0, 500)));
-      } catch (err) {}
+      const list = getStoredResults();
+      list.unshift(rec);
+      localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(list.slice(0, 500)));
     }
 
     function openAdminModal() {
       if (!isMainHomeActive()) {
-        showToast("Admin oynasi faqat 1-QADAM · Bosh sahifada faol.");
+        showToast("Admin oynasi faqat 1-QADAM · Bosh sahifada ochiladi.");
         return;
       }
       document.getElementById("adminModalOverlay").classList.remove("hidden");
-      document.getElementById("adminPinField").value = "";
       document.getElementById("adminAuthBox").classList.remove("hidden");
       document.getElementById("adminExportBox").classList.add("hidden");
+      document.getElementById("adminPinField").value = "";
+      document.getElementById("adminPinField").focus();
     }
 
     function closeAdminModal() {
@@ -4120,218 +4045,321 @@
         showToast("PIN kod noto'g'ri!");
         return;
       }
-      const resList = getStoredResults();
-      const leadersCnt = resList.filter(r => r.role === "Maktab rahbari").length;
-      document.getElementById("adminTotalResults").textContent = resList.length;
-      document.getElementById("adminLeadersCount").textContent = leadersCnt;
+      const results = getStoredResults();
+      const leadersCount = results.filter(r => r.role === "Maktab rahbari").length;
+      document.getElementById("adminTotalResults").textContent = results.length;
+      document.getElementById("adminLeadersCount").textContent = leadersCount;
       document.getElementById("adminSeenQuestionsCount").textContent = getSeenSignaturesSet().size;
       document.getElementById("adminAuthBox").classList.add("hidden");
       document.getElementById("adminExportBox").classList.remove("hidden");
     }
 
-    function buildGapRecommendation(rec) {
-      const role = rec.role || "";
-      const subj = rec.subject || "";
-      const gaps = rec.gaps || "";
-      if (role === "Maktab rahbari") {
-        return `Rahbarlik salohiyati tahlili (${gaps}): Metodik hamrohlik, o'qituvchilar mentorligi, o'quvchilar qo'llab-quvvatlovi va xodimlar nazorat ro'yxatlari bo'yicha 30-60-90 kunlik chora-tadbir rejasini amalga oshiring.`;
+    function escapeXml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function buildGapRecommendation(gapsStr, roleStr, subjectStr) {
+      const g = String(gapsStr || "").toLowerCase();
+      if (!g || g.includes("jiddiy bo'shliq aniqlanmadi") || g.includes("yuqori salohiyat")) {
+        return `${subjectStr || roleStr} bo'yicha yuqori ko'rsatkich qayd etilgan; ilg'or tajribani maktab/tuman miqyosida ommalashtirish va murakkab tahliliy masalalar bilan mustahkamlash tavsiya etiladi.`;
       }
-      if (role === "O'qituvchi") {
-        return `Attestatsiya tahlili (${gaps}): ${subj} fanida 1-bosqich mavzulari va 2-bosqich (pedagogik mahorat hamda psixologik tayyorgarlik) keys-topshiriqlari bo'yicha amaliy mashqlar bajaring.`;
+      const recs = [];
+      if (g.includes("metodik ish")) {
+        recs.push("Dars kuzatuvlarini metodik qo'llab-quvvatlashga yo'naltirish va diagnostika natijalari asosida manzilli o'quv rejasini tuzish.");
       }
-      if (role === "Abituriyent") {
-        return `Abituriyent tahlili (${gaps}): ${subj} yo'nalishida past ball bergan bloklarni ajratib, vaqt hisobida test yechish va xatolar tahlilini kuchaytiring.`;
+      if (g.includes("o'qituvchilar bilan ishlash")) {
+        recs.push("Yosh pedagoglarga ustoz-biriktirish, kelishmovchiliklarni ochiq muloqotda yechish va pedagogik jamoaning kasbiy zo'riqishini kamaytirish.");
       }
-      return `O'quvchi tahlili (${gaps}): ${subj} fanidan grafik/sxemali masalalar va murakkab darajadagi savollar ustida bosqichma-bosqich ishlang.`;
+      if (g.includes("o'quvchilar bilan ishlash")) {
+        recs.push("O'zlashtirishi yoki davomati past o'quvchilar bilan erta yordam rejasini yuritish, o'quvchilar kengashi va kasbga yo'naltirishni kuchaytirish.");
+      }
+      if (g.includes("ishchi-xodimlar")) {
+        recs.push("Lavozim vazifalarini aniq belgilash, kundalik nazorat ro'yxatlari (checklist) yuritish va xo'jalik/texnik xodimlar faoliyatini muvofiqlashtirish.");
+      }
+      if (g.includes("1-bosqich")) {
+        recs.push(`${subjectStr} fanining nazariy va amaliy bo'limlari bo'yicha mavzulashtirilgan mashqlar to'plamini qayta ishlash.`);
+      }
+      if (g.includes("2-bosqich")) {
+        recs.push("Differensial topshiriqlar, formativ baholash va psixologik qo'llab-quvvatlash keys-topshiriqlari ustida amaliy mashg'ulot o'tkazish.");
+      }
+      if (g.includes("oddiy") || g.includes("o'rta") || g.includes("murakkab")) {
+        recs.push("Past ko'rsatkichli qiyinlik darajasidagi savollar bo'yicha bosqichma-bosqich tahlil va takroriy sinov testlarini o'tkazish.");
+      }
+      if (recs.length === 0) {
+        recs.push(`${gapsStr} bo'yicha 30-60-90 kunlik reja asosida qo'shimcha metodik yordam va nazorat testlarini tashkil etish.`);
+      }
+      return recs.join(" ");
+    }
+
+    function buildComprehensiveXlsWorkbook(results) {
+      const safeResults = Array.isArray(results) ? results : [];
+      const leaderResults = safeResults.filter(r => r.role === "Maktab rahbari");
+
+      const totalCount = safeResults.length;
+      const avgPct = totalCount
+        ? (
+            safeResults.reduce((acc, r) => acc + (Number(r.pct) || computeSafePercent(r.score, r.maxScore)), 0) /
+            totalCount
+          ).toFixed(1)
+        : "0.0";
+
+      const leaderAvgScore = leaderResults.length
+        ? (leaderResults.reduce((acc, r) => acc + (Number(r.score) || 0), 0) / leaderResults.length).toFixed(1)
+        : "0.0";
+
+      const perUserMap = new Map();
+      safeResults.forEach(r => {
+        const key = `${r.schoolId || 1}__${r.role || ""}__${(r.name || "Foydalanuvchi").trim()}`;
+        if (!perUserMap.has(key)) {
+          perUserMap.set(key, {
+            schoolId: r.schoolId || 1,
+            system: r.system || getSchoolSystemLabel(r.schoolId || 1),
+            role: r.role || "O'quvchi",
+            name: r.name || "Foydalanuvchi",
+            category: r.category || "—",
+            attempts: 0,
+            pctSum: 0,
+            subjects: new Set(),
+            lastDate: r.date || "",
+            lastGaps: r.gaps || ""
+          });
+        }
+        const entry = perUserMap.get(key);
+        entry.attempts += 1;
+        entry.pctSum += Number(r.pct) || computeSafePercent(r.score, r.maxScore);
+        if (r.subject) entry.subjects.add(r.subject);
+        if (r.date) entry.lastDate = r.date;
+        if (r.gaps) entry.lastGaps = r.gaps;
+      });
+
+      const allTestsRowsHtml = safeResults
+        .map((r, i) => {
+          const pctVal = Number(r.pct) || computeSafePercent(r.score, r.maxScore);
+          const recText = buildGapRecommendation(r.gaps, r.role, r.subject);
+          return `
+            <Row>
+              <Cell><Data ss:Type="Number">${i + 1}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.date || "")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml((r.schoolId || 1) + "-maktab")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.system || "")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.role || "")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.name || "Foydalanuvchi")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.category || "—")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.subject || "")}</Data></Cell>
+              <Cell><Data ss:Type="Number">${Number(r.score) || 0}</Data></Cell>
+              <Cell><Data ss:Type="Number">${Number(r.maxScore) || 0}</Data></Cell>
+              <Cell><Data ss:Type="Number">${pctVal}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(`${r.correct || 0}/${r.totalQ || 0}`)}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.stage1 || "—")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.stage2 || "—")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(r.gaps || "—")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(recText)}</Data></Cell>
+            </Row>
+          `;
+        })
+        .join("");
+
+      const perUserRowsHtml = Array.from(perUserMap.values())
+        .map((u, idx) => {
+          const avgU = u.attempts ? (u.pctSum / u.attempts).toFixed(1) : "0.0";
+          const subjListStr = Array.from(u.subjects).join(", ") || "—";
+          const recU = buildGapRecommendation(u.lastGaps, u.role, subjListStr);
+          return `
+            <Row>
+              <Cell><Data ss:Type="Number">${idx + 1}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(u.name)}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(u.schoolId + "-maktab")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(u.role)}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(u.category)}</Data></Cell>
+              <Cell><Data ss:Type="Number">${u.attempts}</Data></Cell>
+              <Cell><Data ss:Type="Number">${Number(avgU)}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(subjListStr)}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(u.lastDate)}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(u.lastGaps || "—")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(recU)}</Data></Cell>
+            </Row>
+          `;
+        })
+        .join("");
+
+      const leaderRowsHtml = leaderResults
+        .map((lr, idx) => {
+          const sc = Number(lr.score) || 0;
+          const level =
+            sc >= 85
+              ? "Strategik transformatsion rahbar"
+              : sc >= 65
+              ? "Barqaror operativ rahbar"
+              : sc >= 45
+              ? "Reaktiv / o'tish bosqichidagi rahbar"
+              : "Shoshilinch metodik va boshqaruv ko'magiga muhtoj rahbar";
+          const recL = buildGapRecommendation(lr.gaps, "Maktab rahbari", "Boshqaruv va ta'lim sifati");
+          return `
+            <Row>
+              <Cell><Data ss:Type="Number">${idx + 1}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(lr.date || "")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml((lr.schoolId || 1) + "-maktab")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(lr.name || "Rahbar")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(lr.category || "Maktab rahbari")}</Data></Cell>
+              <Cell><Data ss:Type="Number">${sc}</Data></Cell>
+              <Cell><Data ss:Type="Number">100</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(level)}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(lr.stage1 || "—")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(lr.stage2 || "—")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(lr.gaps || "—")}</Data></Cell>
+              <Cell><Data ss:Type="String">${escapeXml(recL)}</Data></Cell>
+            </Row>
+          `;
+        })
+        .join("");
+
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Worksheet ss:Name="Umumiy Tahlil va Testlar">
+    <Table>
+      <Row>
+        <Cell><Data ss:Type="String">Jami testlar soni</Data></Cell>
+        <Cell><Data ss:Type="Number">${totalCount}</Data></Cell>
+        <Cell><Data ss:Type="String">O'rtacha foiz (%)</Data></Cell>
+        <Cell><Data ss:Type="Number">${Number(avgPct)}</Data></Cell>
+        <Cell><Data ss:Type="String">Maktab rahbarlari testlari</Data></Cell>
+        <Cell><Data ss:Type="Number">${leaderResults.length}</Data></Cell>
+        <Cell><Data ss:Type="String">Rahbarlar o'rtacha balli (100)</Data></Cell>
+        <Cell><Data ss:Type="Number">${Number(leaderAvgScore)}</Data></Cell>
+      </Row>
+      <Row></Row>
+      <Row>
+        <Cell><Data ss:Type="String">#</Data></Cell>
+        <Cell><Data ss:Type="String">Sana</Data></Cell>
+        <Cell><Data ss:Type="String">Maktab</Data></Cell>
+        <Cell><Data ss:Type="String">Baholash tizimi</Data></Cell>
+        <Cell><Data ss:Type="String">Rol</Data></Cell>
+        <Cell><Data ss:Type="String">F.I.Sh</Data></Cell>
+        <Cell><Data ss:Type="String">Sinf / Toifa</Data></Cell>
+        <Cell><Data ss:Type="String">Fan / Yo'nalish</Data></Cell>
+        <Cell><Data ss:Type="String">Ball</Data></Cell>
+        <Cell><Data ss:Type="String">Maks. ball</Data></Cell>
+        <Cell><Data ss:Type="String">Foiz (%)</Data></Cell>
+        <Cell><Data ss:Type="String">To'g'ri javoblar</Data></Cell>
+        <Cell><Data ss:Type="String">1-bosqich / Metodika</Data></Cell>
+        <Cell><Data ss:Type="String">2-bosqich / Jamoa</Data></Cell>
+        <Cell><Data ss:Type="String">Aniqlangan bo'shliqlar</Data></Cell>
+        <Cell><Data ss:Type="String">Bo'shliqlarni to'ldirish tavsiyasi</Data></Cell>
+      </Row>
+      ${allTestsRowsHtml}
+    </Table>
+  </Worksheet>
+  <Worksheet ss:Name="Foydalanuvchilar Kesimida">
+    <Table>
+      <Row>
+        <Cell><Data ss:Type="String">#</Data></Cell>
+        <Cell><Data ss:Type="String">F.I.Sh</Data></Cell>
+        <Cell><Data ss:Type="String">Maktab</Data></Cell>
+        <Cell><Data ss:Type="String">Rol</Data></Cell>
+        <Cell><Data ss:Type="String">Sinf / Toifa</Data></Cell>
+        <Cell><Data ss:Type="String">Bajargan testlar soni</Data></Cell>
+        <Cell><Data ss:Type="String">O'rtacha natija (%)</Data></Cell>
+        <Cell><Data ss:Type="String">Topshirilgan fanlar / yo'nalishlar</Data></Cell>
+        <Cell><Data ss:Type="String">Oxirgi sana</Data></Cell>
+        <Cell><Data ss:Type="String">Aniqlangan bo'shliqlar</Data></Cell>
+        <Cell><Data ss:Type="String">Bo'shliqlarni to'ldirish tavsiyasi</Data></Cell>
+      </Row>
+      ${perUserRowsHtml}
+    </Table>
+  </Worksheet>
+  <Worksheet ss:Name="Maktab Rahbarlari Tahlili">
+    <Table>
+      <Row>
+        <Cell><Data ss:Type="String">#</Data></Cell>
+        <Cell><Data ss:Type="String">Sana</Data></Cell>
+        <Cell><Data ss:Type="String">Maktab</Data></Cell>
+        <Cell><Data ss:Type="String">Rahbar F.I.Sh</Data></Cell>
+        <Cell><Data ss:Type="String">Lavozim / Toifa</Data></Cell>
+        <Cell><Data ss:Type="String">Ball (100.0)</Data></Cell>
+        <Cell><Data ss:Type="String">Maksimal</Data></Cell>
+        <Cell><Data ss:Type="String">Rahbarlik darajasi</Data></Cell>
+        <Cell><Data ss:Type="String">Metodika (25)</Data></Cell>
+        <Cell><Data ss:Type="String">Jamoa va Muhit (75)</Data></Cell>
+        <Cell><Data ss:Type="String">Rivojlantiriladigan yo'nalishlar</Data></Cell>
+        <Cell><Data ss:Type="String">Amaliy tavsiya va rivojlantirish rejasi</Data></Cell>
+      </Row>
+      ${leaderRowsHtml}
+    </Table>
+  </Worksheet>
+</Workbook>`;
     }
 
     function downloadResultsFile(ext) {
-      const rows = getStoredResults();
-      const headers = [
-        "Maktab",
-        "Baholash tizimi",
-        "Rol",
-        "Sinf / Toifa",
-        "F.I.Sh",
-        "Fan / Yo'nalish",
-        "Ball",
-        "Maks ball",
-        "Foiz (%)",
-        "1-bosqich",
-        "2-bosqich",
-        "Aniqlangan bo'shliqlar",
-        "Bo'shliqlarni to'ldirish tavsiyasi",
-        "Sana"
-      ];
+      try {
+        const results = getStoredResults();
+        if (!results.length) {
+          showToast("Hozircha eksport qilish uchun natijalar yo'q.");
+          return;
+        }
 
-      if (ext === "csv") {
+        if (ext === "xls") {
+          const xmlContent = buildComprehensiveXlsWorkbook(results);
+          const blob = new Blob([xmlContent], { type: "application/vnd.ms-excel;charset=utf-8;" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `karmana_taqdimot_tahlil_${new Date().toISOString().slice(0, 10)}.xls`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast(".XLS tahlil hisoboti (barcha testlar, foydalanuvchilar, rahbarlar va bo'shliqlar tavsiyasi) yuklab olindi!");
+          return;
+        }
+
+        const headers = [
+          "Sana", "Maktab", "Tizim", "Rol", "Sinf/Toifa", "F.I.Sh", "Fan/Yo'nalish",
+          "Ball", "Maks", "Foiz", "1-bosqich", "2-bosqich", "Bo'shliqlar", "Tavsiya"
+        ];
         const lines = [
           headers.join(","),
-          ...rows.map(r => {
-            const pctVal =
-              typeof r.pct === "number" && Number.isFinite(r.pct)
-                ? r.pct
-                : computeSafePercent(r.score, r.maxScore);
-            const recText = buildGapRecommendation(r);
+          ...results.map(r => {
+            const pctVal = Number(r.pct) || computeSafePercent(r.score, r.maxScore);
+            const recVal = buildGapRecommendation(r.gaps, r.role, r.subject);
             return [
-              `"${r.schoolId}-maktab"`,
-              `"${r.system || ""}"`,
-              `"${r.role || ""}"`,
-              `"${r.category || ""}"`,
-              `"${(r.name || "").replace(/"/g, '""')}"`,
-              `"${(r.subject || "").replace(/"/g, '""')}"`,
+              r.date,
+              `${r.schoolId || 1}-maktab`,
+              r.system,
+              r.role,
+              r.category,
+              r.name,
+              r.subject,
               r.score,
               r.maxScore,
-              pctVal,
-              `"${r.stage1 || ""}"`,
-              `"${r.stage2 || ""}"`,
-              `"${(r.gaps || "").replace(/"/g, '""')}"`,
-              `"${recText.replace(/"/g, '""')}"`,
-              `"${r.date || ""}"`
-            ].join(",");
+              `${pctVal}%`,
+              r.stage1 || "",
+              r.stage2 || "",
+              r.gaps || "",
+              recVal
+            ]
+              .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`)
+              .join(",");
           })
         ];
         const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "karmana_natijalar_tahlili_2026.csv";
+        a.download = `karmana_natijalar_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
         a.click();
+        document.body.removeChild(a);
         URL.revokeObjectURL(url);
-        showToast(".CSV hisobot yuklab olindi!");
-        return;
+        showToast(".CSV fayl yuklab olindi!");
+      } catch (err) {
+        showToast("Fayl yuklashda xatolik yuz berdi.");
       }
-
-      const leaderRows = rows.filter(r => r.role === "Maktab rahbari");
-      const esc = v =>
-        String(v ?? "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;");
-
-      const allTableRowsHtml = rows
-        .map((r, idx) => {
-          const pctVal =
-            typeof r.pct === "number" && Number.isFinite(r.pct)
-              ? r.pct
-              : computeSafePercent(r.score, r.maxScore);
-          return `
-            <tr>
-              <td>${idx + 1}</td>
-              <td>${esc(r.schoolId)}-maktab</td>
-              <td>${esc(r.system || "")}</td>
-              <td>${esc(r.role || "")}</td>
-              <td>${esc(r.category || "")}</td>
-              <td>${esc(r.name || "")}</td>
-              <td>${esc(r.subject || "")}</td>
-              <td>${esc(r.score)}</td>
-              <td>${esc(r.maxScore)}</td>
-              <td>${pctVal}%</td>
-              <td>${esc(r.stage1 || "")}</td>
-              <td>${esc(r.stage2 || "")}</td>
-              <td>${esc(r.gaps || "")}</td>
-              <td>${esc(buildGapRecommendation(r))}</td>
-              <td>${esc(r.date || "")}</td>
-            </tr>
-          `;
-        })
-        .join("");
-
-      const leaderTableRowsHtml = leaderRows
-        .map((r, idx) => {
-          const pctVal =
-            typeof r.pct === "number" && Number.isFinite(r.pct)
-              ? r.pct
-              : computeSafePercent(r.score, r.maxScore);
-          return `
-            <tr>
-              <td>${idx + 1}</td>
-              <td>${esc(r.schoolId)}-maktab</td>
-              <td>${esc(r.name || "")}</td>
-              <td>${esc(r.category || "")}</td>
-              <td>${esc(r.score)} / ${esc(r.maxScore)} (${pctVal}%)</td>
-              <td>${esc(r.gaps || "")}</td>
-              <td>${esc(buildGapRecommendation(r))}</td>
-              <td>${esc(r.date || "")}</td>
-            </tr>
-          `;
-        })
-        .join("");
-
-      const htmlDoc = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office"
-              xmlns:x="urn:schemas-microsoft-com:office:excel"
-              xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta charset="utf-8" />
-          <style>
-            body { font-family: Arial, sans-serif; font-size: 11pt; }
-            h2 { color: #1e3a8a; margin-top: 20px; }
-            table { border-collapse: collapse; width: 100%; margin-bottom: 18px; }
-            th { background-color: #dbeafe; color: #0f172a; font-weight: bold; border: 1px solid #94a3b8; padding: 6px; text-align: left; }
-            td { border: 1px solid #cbd5e1; padding: 6px; vertical-align: top; }
-          </style>
-        </head>
-        <body>
-          <h1>Karmana Tumani Ta'lim Sifati Platformasi — Foydalanuvchilar, Testlar va Rahbarlar Tahlili (2026)</h1>
-          <p>Jami bajarilgan testlar: <strong>${rows.length}</strong> ta · Maktab rahbarlari testlari: <strong>${leaderRows.length}</strong> ta</p>
-
-          <h2>1. Barcha foydalanuvchilar natijalari, test tahlili, bo'shliqlar va tavsiyalar</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Maktab</th>
-                <th>Baholash tizimi</th>
-                <th>Rol</th>
-                <th>Sinf / Toifa</th>
-                <th>F.I.Sh</th>
-                <th>Fan / Yo'nalish</th>
-                <th>Ball</th>
-                <th>Maks ball</th>
-                <th>Foiz</th>
-                <th>1-bosqich</th>
-                <th>2-bosqich</th>
-                <th>Aniqlangan bo'shliqlar</th>
-                <th>Bo'shliqlarni to'ldirish tavsiyasi</th>
-                <th>Sana</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${allTableRowsHtml || `<tr><td colspan="15">Hali test natijalari saqlanmagan.</td></tr>`}
-            </tbody>
-          </table>
-
-          <h2>2. Maktab rahbarlari testlari tahlili va boshqaruv tavsiyalari (40 savol × 2.5 ball = 100.0 ball)</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Maktab</th>
-                <th>Rahbar F.I.Sh</th>
-                <th>Lavozim / Toifa</th>
-                <th>Natija (100.0 ball)</th>
-                <th>Aniqlangan yo'nalish/bo'shliqlar</th>
-                <th>AI boshqaruv va rivojlantirish tavsiyasi</th>
-                <th>Sana</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${leaderTableRowsHtml || `<tr><td colspan="8">Maktab rahbari testi hali bajarilmagan.</td></tr>`}
-            </tbody>
-          </table>
-        </body>
-        </html>
-      `;
-
-      const blob = new Blob(["\uFEFF" + htmlDoc], { type: "application/vnd.ms-excel;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "karmana_foydalanuvchilar_va_rahbarlar_tahlili_2026.xls";
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast(".XLS tahlil hisoboti yuklab olindi!");
     }
 
     function clearSeenQuestionSignatures() {
@@ -4340,17 +4368,23 @@
       showToast("Anti-takrorlanish tarixi tozalandi!");
     }
 
-    (function initApp() {
+    function initPlatform() {
       loadInitialPlatformState();
       populateDropdowns();
+      syncSchoolSelection();
       syncRoleSelection(false);
       updateZuhraHeader();
+      renderContestTeams();
       renderSchoolsRanking();
       renderRegionalComparisonTable();
-      renderContestTeams();
       setLabTab(state.labTab || "vocab");
       goToStep(1);
-    })();
+      switchTopModule("workflow");
+      syncMainCardsVisibility();
+      updateBottomNavIndicator();
+    }
+
+    document.addEventListener("DOMContentLoaded", initPlatform);
   </script>
 </body>
 </html>
