@@ -241,7 +241,7 @@
       <div id="stepPanel-2" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-md space-y-6">
         <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
           <div>
-            <h2 class="text-lg sm:text-2xl font-black text-slate-900">2-QADAM · Maktab, rol va fan sozlamalari</h2>
+            <h2 class="text-lg sm:text-2xl font-black text-slate-900">2-QADAM · Maktab, rol va sozlamalar</h2>
             <p class="text-xs sm:text-sm text-slate-500">Har bir maktab, rol va foydalanuvchi uchun alohida ma'lumotlar saqlanadi.</p>
           </div>
           <span id="step2SchoolSystemBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-800 border border-blue-200">
@@ -260,13 +260,20 @@
             <select id="wfRoleSelect" onchange="syncRoleSelection(true)" class="w-full p-3 rounded-2xl border border-slate-300 bg-white text-sm font-bold text-blue-900">
               <option value="O'quvchi">O'quvchi (BBA/DTM · 30 savol)</option>
               <option value="O'qituvchi">O'qituvchi (Attestatsiya · 40 savol)</option>
-              <option value="Maktab rahbari">Maktab rahbari (Rahbarlik va metodik test · 40 savol)</option>
+              <option value="Maktab rahbari">Maktab rahbari (Boshqaruv & Ta'lim sifati · 40 savol × 2.5 ball = 100 ball)</option>
             </select>
           </div>
 
-          <div class="space-y-1.5">
+          <div id="wfSubjectSelectWrap" class="space-y-1.5">
             <label for="wfSubjectSelect" class="block text-xs font-extrabold text-slate-700">Fan</label>
             <select id="wfSubjectSelect" onchange="onWfSubjectChange()" class="w-full p-3 rounded-2xl border border-slate-300 bg-white text-sm font-bold text-slate-900"></select>
+          </div>
+
+          <div id="wfLeaderNoSubjectInfo" class="hidden p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200 flex flex-col justify-center">
+            <div class="text-xs font-black text-indigo-950">Fan tanlanmaydi — Rahbarlik salohiyati testi</div>
+            <div class="text-[11px] text-indigo-800 mt-0.5">
+              Metodika, o'qituvchilar, o'quvchilar va ishchi-xodimlar bilan ishlash (40 savol × 2.5 ball = 100.0 ball)
+            </div>
           </div>
         </div>
 
@@ -1027,11 +1034,580 @@
       "Jismoniy tarbiya"
     ];
 
+    const LEADER_TOPIC_META = {
+      method: {
+        label: "Metodik ish va ta'lim sifati",
+        strengthTip: "Metodik tahlil va o'quv sifatini oshirish tizimi yaxshi yo'lga qo'yilgan; buni maktab ichki mentorlik va o'zaro dars tahlili madaniyatiga aylantiring.",
+        gapTip: "Dars kuzatuvlarini nazoratdan ko'ra metodik hamrohlikka burish, choraklik diagnostika bo'yicha aniq o'quv maqsadlari va metodik yordam rejasini tuzish zarur."
+      },
+      teachers: {
+        label: "O'qituvchilar bilan ishlash",
+        strengthTip: "Pedagogik jamoada ishonch, hamkorlik va kasbiy rivojlanishni qo'llab-quvvatlash yondashuvi kuchli.",
+        gapTip: "Yosh pedagoglarga ustoz-biriktirish, kelishmovchiliklarni ochiq muloqotda yechish va o'qituvchilarning kasbiy zo'riqishini (burnout) kamaytirishga e'tibor qarating."
+      },
+      students: {
+        label: "O'quvchilar bilan ishlash",
+        strengthTip: "O'quvchilarning ta'lim olishi, xavfsizligi, tarbiyasi va rivojlanishiga yo'naltirilgan yondashuv yaxshi shakllangan.",
+        gapTip: "Darsga qatnashi yoki o'zlashtirishi sust o'quvchilar bilan erta aralashuv, o'quvchilar kengashi faolligi va kasbga yo'naltirishni kuchaytirish lozim."
+      },
+      staff: {
+        label: "Ishchi-xodimlar va ma'muriy-xo'jalik muhit",
+        strengthTip: "Xodimlar vazifalari, tartib-intizom va maktab infratuzilmasi/xavfsizligi tizimli boshqarilmoqda.",
+        gapTip: "Lavozim majburiyatlarini aniq belgilash, kundalik nazorat ro'yxatlari (checklist) yuritish va xo'jalik/texnik xodimlarning ham jamoa a'zosi sifatidagi ishtirokini oshirish kerak."
+      }
+    };
+
+    const LEADER_SCENARIO_BANK = {
+      method: [
+        {
+          q: "Maktabda 9-sinf o'quvchilarining nazorat ishlari natijalari kutilganidan past chiqdi. Direktor sifatida birinchi qadamingiz qanday bo'ladi?",
+          right: "Mavzular va sinflar kesimida xatolar tahlilini o'tkazib, fan o'qituvchilari bilan birga manzilli metodik tuzatish rejasini belgilash",
+          wrong: [
+            "Darhol barcha sinflarda qayta nazorat ishini o'tkazib, ballarni qayd etish",
+            "Natijani faqat o'quvchilarning dangasaligiga bog'lab, tahlilsiz qoldirish",
+            "Faqat bir nafar o'qituvchiga majlisda qattiq tanbeh berish"
+          ],
+          exp: "Ta'lim sifatini oshirish sababni aniqlash (diagnostika) va amaliy metodik yechim rejasidan boshlanadi."
+        },
+        {
+          q: "Tajribali o'qituvchi yangi baholash yoki metodik talabni darsda qo'llashga ikkilanmoqda. Qanday yo'l tutasiz?",
+          right: "Sababini samimiy eshitib, namuna/ochiq dars va bosqichma-bosqich metodik qo'llab-quvvatlash orqali ishonch uyg'otish",
+          wrong: [
+            "Buyruq asosida darhol majburiy hisobot topshirishni talab qilish",
+            "Tajribali bo'lgani uchun unga yangi talabni qo'llamaslik",
+            "Boshqa o'qituvchilar oldida uning ikkilanishini tanqid qilish"
+          ],
+          exp: "Pedagogik o'zgarishlarda bosim emas, tushuntirish va metodik ko'mak barqaror natija beradi."
+        },
+        {
+          q: "Maktabda o'zaro dars tahlillari faqat 'hisobot uchun' rasmiyatchilikka aylanib qolgan bo'lsa, uni qanday o'zgartirasiz?",
+          right: "Tahlil fokusini aniq o'quv maqsadiga (o'quvchi faolligi, savollar sifati) qaratib, konstruktiv muhokama formatiga o'tkazish",
+          wrong: [
+            "Dars tahlillari sonini ikki baravar ko'paytirish",
+            "Faqat yil oxirida tekshirib ko'rish uchun qoldirish",
+            "Tahlil daftarlarini yig'ib olish bilan cheklanish"
+          ],
+          exp: "Sifatli dars tahlili kam bo'lsa ham, aniq o'quv mezoniga tayangan tahliliy suhbatga asoslanadi."
+        },
+        {
+          q: "Maktabda fan oyliklari qanday o'tkazilsa, o'quvchilarning real bilim va ko'nikmalariga ta'sir qiladi?",
+          right: "Amaliy loyihalar, tajribalar, mantiqiy bellashuvlar va o'quvchilarning mustaqil izlanishiga tayangan holda",
+          wrong: [
+            "Faqat devoriy gazetalar va bitta ochiq tadbir o'tkazish bilan",
+            "Dars jadvalini buzib, faqat sahna ko'rinishlari tayyorlash bilan",
+            "Faqat a'lochi o'quvchilarni qatnashtirish bilan"
+          ],
+          exp: "Fan oyligi real bilim va amaliy ko'nikmani rivojlantirgandagina ta'lim sifatiga hissa qo'shadi."
+        },
+        {
+          q: "Olimpiada va ko'rik-tanlovlarga tayyorgarlikda keng qamrov va zaxira yaratish uchun qanday yo'l tutasiz?",
+          right: "Erta bosqichda qobiliyatli o'quvchilarni aniqlab, muntazam qo'shimcha mashg'ulot va zaxira guruhini shakllantirish",
+          wrong: [
+            "Faqat tanlovga bir hafta qolganda kuchli o'quvchilarni chaqirish",
+            "Barcha mas'uliyatni faqat bitta fan o'qituvchisiga yuklash",
+            "Faqat yuqori sinflarni jalb etib, quyi sinflarni e'tiborsiz qoldirish"
+          ],
+          exp: "Barqaror yutuq zaxira shakllantirish va muntazam tizimli tayyorgarlik orqali keladi."
+        },
+        {
+          q: "Dars kuzatuvi davomida o'qituvchining kuchli jihati va kamchiligi ko'rindi. Suhbatni qanday boshlaysiz?",
+          right: "Darsdagi ijobiy topilmalar va o'quvchi yutug'idan boshlab, keyin bitta aniq rivojlanish nuqtasini birga muhokama qilish",
+          wrong: [
+            "Kamchiliklar ro'yxatini boshidan oxirigacha sanab berish",
+            "O'qituvchining fikrini eshitmasdan o'z xulosani yozdirish",
+            "Faqat maqtov aytib, muammoni umuman aytmaslik"
+          ],
+          exp: "Kuchli jihatdan boshlab, aniq va do'stona tavsiya berish o'qituvchini himoyaga o'tishdan saqlaydi."
+        },
+        {
+          q: "O'quv yili boshida maktabning metodik va sifat maqsadlarini jamoaga qanday yetkazasiz?",
+          right: "O'tgan yil tahlili, aniq maqsadlar va har bir bo'lim/metodbirlashmaning rolini ochiq muhokama qilib",
+          wrong: [
+            "Faqat umumiy buyruqni o'qib eshittirib, imzo qo'ydirish bilan",
+            "Maqsadlarni faqat o'rinbosarlar bilan bo'lishish bilan",
+            "Yil davomida maqsadlarga qaytmaslik bilan"
+          ],
+          exp: "Umumiy maqsadni jamoa birgalikda tushunganda ijro sifati va mas'uliyat sezilarli ortadi."
+        },
+        {
+          q: "Bir xil fandan dars beradigan ikki o'qituvchining natijasida katta farq bor. Sababini qanday o'rganasiz?",
+          right: "Dars o'tish metodikasi, o'quvchilar bilan ishlash usuli va sinf xususiyatlarini xolis solishtirib o'rganish",
+          wrong: [
+            "Birini darhol maqtab, ikkinchisini qiyosiy izohsiz tanqid qilish",
+            "Natijalarni faqat qog'ozda tenglashtirishga harakat qilish",
+            "Sababini o'rganmay, faqat yakuniy ballga qarash"
+          ],
+          exp: "Farq sababini xolis o'rganish kuchli tajribani jamoaga yoyish imkonini beradi."
+        },
+        {
+          q: "O'quvchilarning o'qish savodxonligi va tanqidiy fikrlashini oshirish uchun qanday maktab tashabbusini yo'lga qo'yasiz?",
+          right: "Muntazam mutolaa va muhokama soatlari, matn/ma'lumot bilan ishlash topshiriqlari va fanlararo loyihalar",
+          wrong: [
+            "Faqat yodlashga asoslangan testlar sonini ko'paytirish",
+            "O'qishni faqat adabiyot darsiga cheklash",
+            "Hech qanday qo'shimcha muhokama yoki tahlil o'tkazmaslik"
+          ],
+          exp: "O'qish savodxonligi va tanqidiy fikrlash turli fanlarda matn va dalil bilan ishlash orqali rivojlanadi."
+        },
+        {
+          q: "Chorak yakunida o'quv sifati tahlilini qanday o'tkazasizki, u keyingi chorakning aniq rejasiga aylansin?",
+          right: "Muammo — sabab — mas'ul — muddat — kutiladigan natija jadvalini shakllantirib, ijrosini kuzatish",
+          wrong: [
+            "Faqat umumiy foizlarni aytib, yig'ilishni yakunlash",
+            "Faqat past ko'rsatkichli sinflarni ro'yxat qilish",
+            "Keyingi chorak rejasini eski shablondan ko'chirib qo'yish"
+          ],
+          exp: "Tahlil aniq chora-tadbir, mas'ul va muddatga bog'langandagina amaliy natija beradi."
+        }
+      ],
+      teachers: [
+        {
+          q: "Ikki o'qituvchi o'rtasida dars taqsimoti yoki dars jadvali sabab kelishmovchilik chiqdi. Qanday hal qilasiz?",
+          right: "Ikkala tomonni alohida va birgalikda tinglab, me'yoriy talab va dars sifati manfaatidan kelib chiqib yechim topish",
+          wrong: [
+            "Kim balandroq gapirsa, o'sha tomonga yon bosish",
+            "Muammoni o'zlari hal qilsin deb aralashmaslik",
+            "Hech qanday tushuntirishsiz keskin buyruq chiqarish"
+          ],
+          exp: "Adolatli eshitish va aniq mezon asosidagi yechim jamoada ishonchni saqlaydi."
+        },
+        {
+          q: "Yangi ishga kirgan yosh o'qituvchi dastlabki oylarda sinfni boshqarishda qiynalmoqda. Qanday yordam berasiz?",
+          right: "Tajribali ustoz biriktirish, dars boshqaruvi bo'yicha maslahat berish va bosqichma-bosqich qo'llab-quvvatlash",
+          wrong: [
+            "Dars o'ta olmasa boshqa ish topshirish bilan qo'rqitish",
+            "Uni yolg'iz qoldirib, faqat yakuniy natijasini tekshirish",
+            "Barcha murakkab sinflarni darhol unga berish"
+          ],
+          exp: "Yosh pedagogga mentorlik va bosqichma-bosqich ko'mak uning kasbda mustahkamlanishiga yordam beradi."
+        },
+        {
+          q: "Kuchli va faol o'qituvchining charchashi va kasbiy kuyish (burnout) holatini oldini olish uchun nima qilasiz?",
+          right: "Yuklamani oqilona taqsimlash, mehnatini e'tirof etish va dam olish/tiklanish imkonini yaratish",
+          wrong: [
+            "Kuchli bo'lgani uchun barcha qo'shimcha topshiriqlarni unga yuklash",
+            "Charchoqni shaxsiy muammo deb hisoblash",
+            "Faqat ish talabini kuchaytirish"
+          ],
+          exp: "Eng faol xodimlarni haddan tashqari yuklamaslik jamoa salohiyatini asraydi."
+        },
+        {
+          q: "O'qituvchi ota-ona bilan bahslashib, vaziyatni keskinlashtirib yubordi. Direktor sifatida qanday harakat qilasiz?",
+          right: "Vaziyatni yumshatib, o'qituvchi va ota-ona bilan alohida suhbatlashish va o'quvchi manfaatida konstruktiv muloqot o'rnatish",
+          wrong: [
+            "Ota-ona oldida o'qituvchini keskin kamsitish",
+            "O'qituvchi haq bo'lsa ham ota-onani ayblab, bahsni davom ettirish",
+            "Masalani e'tiborsiz qoldirish"
+          ],
+          exp: "Direktor vaziyatni keskinlashtirmasdan, o'quvchi manfaati yo'lida tomonlarni murosaga keltiradi."
+        },
+        {
+          q: "Attestatsiyaga tayyorlanayotgan o'qituvchilarni qo'llab-quvvatlashda qanday amaliy yordam ko'rsatasiz?",
+          right: "Sinov/amaliy mashg'ulotlarga tayyorgarlik muhitini yaratish, metodik materiallar va o'zaro yordamni tashkil etish",
+          wrong: [
+            "Attestatsiya har kimning o'z ishi deb aralashmaslik",
+            "Faqat natija chiqqandan keyin so'rash",
+            "Tayyorgarlik davrida ortiqcha rasmiy topshiriqlar ko'paytirish"
+          ],
+          exp: "Pedagoglarning kasbiy o'sishini qo'llab-quvvatlash maktabning umumiy sifatini oshiradi."
+        },
+        {
+          q: "Pedagogik kengash yig'ilishlari quruq va bir tomonlama bo'lib qolmasligi uchun qanday format qo'llaysiz?",
+          right: "Aniq keys/muammolar muhokamasi, amaliy misollar va o'qituvchilar takliflariga tayangan interaktiv muhokama",
+          wrong: [
+            "Faqat uzun ma'ruzalarni o'qib eshittirish",
+            "Savol va fikrlarga vaqt qoldirmaslik",
+            "Yig'ilishni faqat ogohlantirish bilan o'tkazish"
+          ],
+          exp: "Mazmunli va ochiq pedagogik kengash jamoani birlashtiradi."
+        },
+        {
+          q: "Ayrim o'qituvchilar yangi usullarni sinashda 'xato qilsam nima deydilar?' deb tortinadi. Qanday muhit yaratasiz?",
+          right: "O'rganish jarayonida xatoni tabiiy bosqich sifatida qabul qiladigan, qo'llab-quvvatlovchi va xavfsiz muhit",
+          wrong: [
+            "Har bir kichik xato uchun jazo qo'llash",
+            "Yangi usullarni taqiqlash",
+            "Xatolarni jamoa oldida masxara qilish"
+          ],
+          exp: "Psixologik xavfsiz muhitda o'qituvchilar samarali metodlarni izlashdan qo'rqmaydi."
+        },
+        {
+          q: "Mehnat intizomini buzgan o'qituvchiga tanbeh berishda qanday tartibga amal qilasiz?",
+          right: "Yakkama-yakka suhbatda faktlarni aniq aytish, sababini aniqlash va qonunchilik/ichki tartib doirasida chora ko'rish",
+          wrong: [
+            "Boshqa o'qituvchi va o'quvchilar ko'z o'ngida kamsitish",
+            "Sababini surishtirmasdan hissiyot bilan gapirish",
+            "Hech qanday chora ko'rmaslik"
+          ],
+          exp: "Intizomiy choralar qat'iy, lekin odob va qonun doirasida, shaxsni kamsitmasdan qo'llanadi."
+        },
+        {
+          q: "Maktabda 'Ustoz-shogird' tizimi qog'ozda emas, amalda ishlashi uchun nimani kuzatasiz?",
+          right: "Ustoz va shogird o'rtasidagi muntazam muloqot, dars tahlili va shogird ko'nikmalaridagi o'sishni",
+          wrong: [
+            "Faqat yil boshida biriktirish ro'yxati tuzishni",
+            "Faqat imzolangan reja mavjudligini",
+            "Jarayonni umuman nazorat qilmaslikni"
+          ],
+          exp: "Ustoz-shogirdlikning samarasi qog'ozda emas, shogirdning amaliy o'sishida ko'rinadi."
+        },
+        {
+          q: "Jamoa ichida guruhbozlik yoki ichki sovuqlik sezilsa, rahbar sifatida qanday yondashasiz?",
+          right: "Ochiq muloqot, umumiy maqsadli loyihalar va adolatli munosabat orqali jamoa birdamligini mustahkamlash",
+          wrong: [
+            "Qaysidir guruhga ochiq tarafkashlik qilish",
+            "Muammoni yashirib, keskinlashishini kutish",
+            "Jamoani keskin bo'lib tashlaydigan qarorlar qabul qilish"
+          ],
+          exp: "Xolislik va birlashtiruvchi maqsad jamoa ichidagi ziddiyatlarni kamaytiradi."
+        }
+      ],
+      students: [
+        {
+          q: "Yuqori sinf o'quvchisining darsga qatnashishi keskin kamaydi va o'zlashtirishi tushdi. Qanday ishlaysiz?",
+          right: "Sinf rahbari, psixolog va ota-ona bilan bog'lanib, sababini aniqlash va o'quvchini qo'llab-quvvatlash rejasini tuzish",
+          wrong: [
+            "Faqat davomat daftariga 'sababsiz' deb yozib qo'yish",
+            "O'quvchini maktabdan chetlatish haqida o'ylash",
+            "Sababini o'rganmasdan faqat bahoni pasaytirish"
+          ],
+          exp: "Davomat va o'zlashtirish pasayishining ildiz sababini aniqlab, oila bilan ishlash eng to'g'ri yo'l."
+        },
+        {
+          q: "Sinfda o'quvchilar o'rtasida masxaralash yoki chetlatish (bulling) holati kuzatildi. Birinchi navbatda nima qilasiz?",
+          right: "Jabrlangan o'quvchining xavfsizligini ta'minlash, vaziyatni xolis o'rganish va sinf/ota-onalar bilan tarbiyaviy ish olib borish",
+          wrong: [
+            "Buni 'bolalar o'rtasidagi hazil' deb e'tiborsiz qoldirish",
+            "Faqat jazo qo'llab, o'quvchilar o'rtasidagi munosabatni tahlil qilmaslik",
+            "Vaziyatni yashirishga urinish"
+          ],
+          exp: "Maktabda zo'ravonlik va kamsitishga nisbatan tezkor, adolatli va tarbiyaviy munosabat shart."
+        },
+        {
+          q: "Bitiruvchi sinf o'quvchilarining kasb tanlash va kelajak rejasiga ongli tayyorlanishi uchun nima qilasiz?",
+          right: "Kasbga yo'naltirish uchrashuvlari, amaliy tanishuvlar va o'quvchining qobiliyatiga mos yo'nalish tanlashga ko'maklashish",
+          wrong: [
+            "Faqat yakuniy imtihon sanalarini aytish bilan cheklanish",
+            "Barcha o'quvchiga bir xil kasbni majburiy tavsiya qilish",
+            "Bu masalani faqat ota-onalarning o'ziga qoldirish"
+          ],
+          exp: "Ongli kasb tanlash o'quvchining motivatsiyasi va kelajak muvaffaqiyatiga zamin yaratadi."
+        },
+        {
+          q: "Iqtidorli, lekin dars intizomi biroz bo'sh o'quvchi bilan qanday ishlash samaraliroq?",
+          right: "Qobiliyatini foydali va mas'uliyatli vazifalarga yo'naltirish, hurmat va aniq kelishuv asosida ishlash",
+          wrong: [
+            "Qobiliyatini inobatga olmay, faqat jazolash choralarini qo'llash",
+            "Darsdan chiqarib yuborish",
+            "Intizomsizligiga ko'z yumish"
+          ],
+          exp: "Iqtidorni to'g'ri yo'naltirish va aniq chegara belgilash o'quvchining salohiyatini ochadi."
+        },
+        {
+          q: "O'quvchilarning o'zini o'zi boshqarish kengashi faoliyatini qanday jonlantirasiz?",
+          right: "O'quvchilarga haqiqiy tashabbus va loyihalarni ishonib topshirish, fikrlarini eshitish",
+          wrong: [
+            "Kengashni faqat tadbirlar uchun rasmiy nom sifatida saqlash",
+            "Har bir qarorni direktorning o'zi yozib berishi",
+            "O'quvchilar tashabbusini doim rad etish"
+          ],
+          exp: "Haqiqiy ishtirok va mas'uliyat o'quvchilarda yetakchilik va fuqarolik madaniyatini shakllantiradi."
+        },
+        {
+          q: "Darsdan tashqari to'garaklarga kengroq o'quvchilarni jalb etish uchun nima qilasiz?",
+          right: "O'quvchilar qiziqishini o'rganib, turli yo'nalishdagi qulay va qiziqarli to'garaklarni yo'lga qo'yish",
+          wrong: [
+            "Faqat bir xil turdagi to'garak bilan cheklanish",
+            "O'quvchilarning qiziqishini so'ramaslik",
+            "To'garaklar jadvalini e'lon qilmaslik"
+          ],
+          exp: "Turfa qiziqishlarga mos to'garaklar o'quvchilarning bo'sh vaqtini mazmunli tashkil etadi."
+        },
+        {
+          q: "Dars vaqtida telefon/gadjetlardan noto'g'ri foydalanishga qarshi qanday yo'l tutasiz?",
+          right: "Maktabda aniq tartib-qoidani joriy etish, ota-onalarni xabardor qilish va darsni qiziqarli tashkil etishga ko'maklashish",
+          wrong: [
+            "Qoidani yozmasdan, faqat tasodifiy tekshiruvlar o'tkazish",
+            "O'quvchilarning shaxsiy mulkiga qo'pol munosabatda bo'lish",
+            "Muammoni umuman ko'rmaslik"
+          ],
+          exp: "Aniq qoida, ota-onalar hamkorligi va mazmunli dars samarali natija beradi."
+        },
+        {
+          q: "Oilaviy muhiti murakkab o'quvchi bilan psixolog, sinf rahbari va ota-ona hamkorligini qanday yo'lga qo'yasiz?",
+          right: "Maxfiylik va hurmatni saqlagan holda muntazam hamkorlik qilib, o'quvchiga psixologik-pedagogik yordam berish",
+          wrong: [
+            "O'quvchining oilaviy holatini boshqalarga oshkor qilish",
+            "Faqat muammo chiqqanda bir martalik suhbat o'tkazish",
+            "E'tiborsiz qoldirish"
+          ],
+          exp: "Nozik vaziyatlarda ehtiyotkorlik, hamkorlik va qo'llab-quvvatlash hal qiluvchi ahamiyatga ega."
+        },
+        {
+          q: "O'quvchilarning maktab mulkiga ehtiyotkorona munosabatini qanday shakllantirasiz?",
+          right: "Maktab bizning umumiy uyimiz g'oyasini amaliy ishlar, tozalik va mas'uliyat madaniyati orqali singdirish",
+          wrong: [
+            "Faqat tahdid va jarima bilan qo'rqitish",
+            "Buzilgan jihozlarni uzoq vaqt tuzatmasdan qoldirish",
+            "Bu mavzuda umuman gapirmaslik"
+          ],
+          exp: "O'quvchilar o'z muhitini qadrlashi uchun tartibli va e'tiborli muhit yaratish kerak."
+        },
+        {
+          q: "O'quvchilarning taklif va fikrlarini erkin eshitish uchun qanday usul qo'llaysiz?",
+          right: "Anonim yoki ochiq taklif qutisi/so'rovnomalar va muntazam ochiq uchrashuvlar tashkil etish",
+          wrong: [
+            "O'quvchilarning fikrini ahamiyatsiz deb hisoblash",
+            "Faqat yuqoridan kelgan ko'rsatmalarni yetkazish",
+            "Takliflarga javob bermaslik"
+          ],
+          exp: "O'quvchi ovozini eshitish maktab muhitini sog'lom va ochiq qiladi."
+        }
+      ],
+      staff: [
+        {
+          q: "Qishki mavsum oldidan maktabning issiqlik, elektr va xavfsizlik holatini tekshirishda qanday reja tuzasiz?",
+          right: "Mavsum boshlanishidan ancha oldin mas'ullar bilan tekshiruv ro'yxati asosida ko'rik o'tkazib, kamchiliklarni bartaraf etish",
+          wrong: [
+            "Sovuq tushgandan keyin muammo chiqqanda harakat qilish",
+            "Tekshiruvni faqat hujjatda belgilash",
+            "Mas'ul xodimlarni aniq tayinlamaslik"
+          ],
+          exp: "Oldindan tayyorgarlik va aniq mas'uliyat mavsumiy muammolarning oldini oladi."
+        },
+        {
+          q: "Texnik xodimlar (farrosh, qorovul, xo'jalik xodimlari) vazifasini o'z vaqtida bajarmasa, qanday tartibda ishlaysiz?",
+          right: "Vazifani aniq tushuntirish, jadval va nazoratni yo'lga qo'yish, zarurat bo'lsa rasmiy ogohlantirish/chora ko'rish",
+          wrong: [
+            "Texnik xodimlarni ikkinchi darajali deb e'tiborsiz qoldirish",
+            "Vazifani aniq aytmasdan, faqat norozi bo'lish",
+            "Hech qanday chora ko'rmaslik"
+          ],
+          exp: "Aniq vazifa va muntazam nazorat har bir xodimning mas'uliyatini oshiradi."
+        },
+        {
+          q: "Maktab binosi va hududida sanitariya-gigiyena hamda xavfsizlik talablarining kundalik bajarilishini qanday nazorat qilasiz?",
+          right: "Kundalik ertalabki aylanma va mas'ul xodimlarning nazorat ro'yxati (checklist) orqali muntazam tekshirish",
+          wrong: [
+            "Faqat tekshiruv kelishini kutib, o'sha kuni shoshilinch tartibga keltirish",
+            "Nazoratni faqat bitta kishiga tashlab qo'yish",
+            "Sanitariya holatini kuzatmaslik"
+          ],
+          exp: "Kundalik tizimli nazorat maktabda doimiy tartib va xavfsizlikni ta'minlaydi."
+        },
+        {
+          q: "Ishchi-xodimlarning vazifalari aniq taqsimlanmagani sababli ishlar bir-biriga ag'darilmoqda. Qanday hal qilasiz?",
+          right: "Har bir xodimning lavozim majburiyatlari va ish grafigini aniq belgilab, javobgarlik chegarasini oydinlashtirish",
+          wrong: [
+            "Xodimlarni o'zaro tortishuvga qo'yib berish",
+            "Vazifalarni og'zaki va noaniq topshirish",
+            "Muammoni hal qilmaslik"
+          ],
+          exp: "Aniq vazifa taqsimoti mas'uliyatni qochishning oldini oladi."
+        },
+        {
+          q: "Xo'jalik ehtiyojlari uchun mablag' yoki resurs cheklangan sharoitda ustuvorlikni qanday belgilaysiz?",
+          right: "Avvalo xavfsizlik, sanitariya va o'quv jarayoniga bevosita ta'sir qiluvchi ehtiyojlarni birinchi o'ringa qo'yish",
+          wrong: [
+            "Eng ko'rinadigan, lekin zarur bo'lmagan narsaga mablag' sarflash",
+            "Rejasiz va tasodifiy xarajat qilish",
+            "Resurs cheklanganini bahona qilib umuman harakat qilmaslik"
+          ],
+          exp: "Xavfsizlik va ta'lim jarayonini birinchi o'ringa qo'yish eng oqilona ustuvorlikdir."
+        },
+        {
+          q: "Maktab oshxonasi yoki bufeti faoliyatida tartib va sanitariya nazoratini qanday tashkil etasiz?",
+          right: "Sanitariya qoidalari, mahsulot sifati va o'quvchilar navbatini muntazam nazorat qilib, kamchiliklarni darhol bartaraf etish",
+          wrong: [
+            "Oshxona ishiga umuman aralashmaslik",
+            "Faqat shikoyat tushgandagina tekshirish",
+            "Nazoratni faqat bir martalik ko'rik bilan cheklash"
+          ],
+          exp: "O'quvchilar salomatligi uchun oshxona va bufet nazorati doimiy bo'lishi shart."
+        },
+        {
+          q: "Favqulodda vaziyat yoki kutilmagan texnik nosozlik yuz berganda rahbarning harakati qanday bo'lishi kerak?",
+          right: "O'quvchilar va xodimlar xavfsizligini birinchi o'ringa qo'yib, tezkor va aniq harakat algoritmi bo'yicha ishlash",
+          wrong: [
+            "Sarosimaga tushib, aniq ko'rsatma bermaslik",
+            "Xavfsizlik choralarini kechiktirish",
+            "Mas'uliyatni boshqalarga ag'darish"
+          ],
+          exp: "Favqulodda holatda xavfsizlik, sovuqqonlik va tezkor qaror eng muhim omildir."
+        },
+        {
+          q: "Xodimlar o'rtasida mehnat muhofazasi va xavfsizlik texnikasi yo'riqnomalarini amaliyotga qanday bog'laysiz?",
+          right: "Quruq o'qish o'rniga amaliy ko'rsatma, mashg'ulot va ish joyida xavfsizlik qoidalariga rioya etishni tekshirish",
+          wrong: [
+            "Faqat jurnalga imzo qo'ydirish bilan cheklanish",
+            "Yo'riqnomani faqat yangi kirganda bir marta aytish",
+            "Xavfsizlik qoidalarini e'tiborsiz qoldirish"
+          ],
+          exp: "Amaliy ko'rsatma va muntazam tekshiruv baxtsiz hodisalarning oldini oladi."
+        },
+        {
+          q: "Yangi o'quv yiliga maktabni tayyorlashda mas'uliyatni qanday taqsimlaysiz?",
+          right: "Har bir yo'nalish (o'quv, tarbiya, xo'jalik, xavfsizlik) bo'yicha aniq vazifa, muddat va mas'ul shaxsni belgilab",
+          wrong: [
+            "Barcha ishlarni oxirgi haftaga qoldirish",
+            "Mas'uliyatni aniq yozmaslik",
+            "Faqat bitta o'rinbosarga barcha ishni yuklash"
+          ],
+          exp: "Aniq reja va mas'uliyat taqsimoti o'quv yilini o'z vaqtida va sifatli boshlashni ta'minlaydi."
+        },
+        {
+          q: "Barcha xodimlar (pedagog ham, texnik xodim ham) o'zini jamoaning qadrli a'zosi deb his qilishi uchun nima qilasiz?",
+          right: "Har bir mehnat turini hurmat qilish, xodimlarning fikrini eshitish va yutuqlarini munosib e'tirof etish",
+          wrong: [
+            "Xodimlarni 'yuqori' va 'past' toifaga ajratib munosabat qilish",
+            "Faqat kamchiliklarni qayd etish",
+            "Jamoaviy madaniyatga e'tibor bermaslik"
+          ],
+          exp: "Hurmat va e'tirof muhiti maktabda sog'lom va barqaror jamoa shakllantiradi."
+        }
+      ]
+    };
+
+    function generateLeader40Questions() {
+      const topicsOrder = ["method", "teachers", "students", "staff"];
+      const list = [];
+      let qNum = 1;
+
+      topicsOrder.forEach(topicKey => {
+        const pool = LEADER_SCENARIO_BANK[topicKey] || [];
+        for (let i = 0; i < 10; i++) {
+          const item = pool[i % pool.length];
+          const { options, correctIndex } = makeFourUniqueOptions(item.right, item.wrong);
+          list.push({
+            number: qNum,
+            templateId: `leader40_${topicKey}_${i + 1}`,
+            signature: `leader40_${topicKey}_${i + 1}_${randInt(1000, 9999)}`,
+            subject: LEADER_TOPIC_META[topicKey].label,
+            leaderTopic: topicKey,
+            grade: state.category || "Maktab rahbari",
+            difficulty: i < 5 ? "O'rta" : "Murakkab",
+            points: 2.5,
+            stage: "Rahbarlik testi",
+            tag: `[Maktab rahbari · ${LEADER_TOPIC_META[topicKey].label} · 2.5 ball]`,
+            text: item.q,
+            svg: null,
+            options,
+            correctIndex,
+            explanation: `${item.exp} (2.5 ball)`
+          });
+          qNum++;
+        }
+      });
+
+      recordSeenSignatures(list);
+      return list;
+    }
+
+    function analyzePrincipalLeadershipScore(questions, answersMap) {
+      const totals = { method: 0, teachers: 0, students: 0, staff: 0 };
+      const counts = { method: 0, teachers: 0, students: 0, staff: 0 };
+      let correctTotal = 0;
+
+      questions.forEach((q, idx) => {
+        const tKey = q.leaderTopic || "method";
+        counts[tKey] = (counts[tKey] || 0) + 1;
+        if (answersMap[idx] === q.correctIndex) {
+          correctTotal++;
+          totals[tKey] = +(totals[tKey] + 2.5).toFixed(1);
+        }
+      });
+
+      const totalScore = +(
+        totals.method + totals.teachers + totals.students + totals.staff
+      ).toFixed(1);
+
+      const breakdown = ["method", "teachers", "students", "staff"].map(key => {
+        const maxT = (counts[key] || 10) * 2.5;
+        const sc = +totals[key].toFixed(1);
+        const pct = maxT > 0 ? Math.round((sc / maxT) * 100) : 0;
+        return {
+          key,
+          label: LEADER_TOPIC_META[key].label,
+          score: sc,
+          max: maxT,
+          pct,
+          strengthTip: LEADER_TOPIC_META[key].strengthTip,
+          gapTip: LEADER_TOPIC_META[key].gapTip
+        };
+      });
+
+      const sorted = [...breakdown].sort((a, b) => a.pct - b.pct);
+      const weakest = sorted[0];
+      const secondWeakest = sorted[1];
+      const strongest = sorted[sorted.length - 1];
+
+      let levelTitle = "";
+      let levelBadgeClass = "";
+      let aiOverview = "";
+      let horizon30 = "";
+      let horizon60 = "";
+      let horizon90 = "";
+
+      if (totalScore >= 85) {
+        levelTitle = "Strategik transformatsion rahbar";
+        levelBadgeClass = "bg-emerald-100 text-emerald-900 border-emerald-300";
+        aiOverview = `AI tahlil xulosasi: ${totalScore} / 100.0 ball (${correctTotal}/40 to'g'ri). Siz ta'lim sifatini oshirishda ma'muriy bosim bilan birga tizimli tahlil, jamoa salohiyati va qo'llab-quvvatlovchi boshqaruvga tayanasiz.`;
+        horizon30 = `${weakest.label} (${weakest.score}/${weakest.max} ball) yo'nalishida diagnostik xarita tuzing va pedagogik/xo'jalik jamoasi bilan aniq kelishuvlar o'rnating.`;
+        horizon60 = `${strongest.label} (${strongest.score}/${strongest.max} ball) tajribasini boshqa yo'nalishlarga tatbiq eting va dars/jarayon kuzatuvlarini metodik rivojlanishga bog'lang.`;
+        horizon90 = `Maktab ichida o'zaro o'rganish, mentorlik va choraklik tahlil tizimini barqaror an'anaga aylantirib, ta'lim sifati ko'rsatkichlarini mustahkamlang.`;
+      } else if (totalScore >= 65) {
+        levelTitle = "Barqaror operativ rahbar";
+        levelBadgeClass = "bg-blue-100 text-blue-900 border-blue-300";
+        aiOverview = `AI tahlil xulosasi: ${totalScore} / 100.0 ball (${correctTotal}/40 to'g'ri). Maktabdagi kundalik jarayonlarni ushlab tura olasiz, biroq ayrim boshqaruv holatlarida tahliliy chuqurlik va jamoani faol jalb etishni kuchaytirish lozim.`;
+        horizon30 = `Eng past ko'rsatkichli "${weakest.label}" (${weakest.pct}%) yo'nalishida 2–3 ta tezkor amaliy qadamni belgilab, haftalik nazoratga oling.`;
+        horizon60 = `"${secondWeakest.label}" (${secondWeakest.pct}%) bo'yicha suhbatlar, metodik yordam va jarayonlarni tartibga solish ishlarini yo'lga qo'ying.`;
+        horizon90 = `Yakuniy chorak kesimida natijalarni solishtirib, boshqaruv qarorlarini faqat dalil va tahlilga asoslab qabul qilish madaniyatini kuchaytiring.`;
+      } else if (totalScore >= 45) {
+        levelTitle = "Reaktiv / o'tish bosqichidagi rahbar";
+        levelBadgeClass = "bg-amber-100 text-amber-950 border-amber-300";
+        aiOverview = `AI tahlil xulosasi: ${totalScore} / 100.0 ball (${correctTotal}/40 to'g'ri). Boshqaruvda ko'proq joriy vaziyatga javob berish ustunlik qilmoqda. Jarayonlarni oldindan rejalashtirish, metodik qo'llab-quvvatlash va jamoaviy muloqotni kuchaytirish muhim.`;
+        horizon30 = `Mas'uliyat taqsimoti va kundalik nazorat ro'yxatlarini (checklist) aniq belgilab, "${weakest.label}" (${weakest.pct}%) bo'yicha tezkor reja tuzing.`;
+        horizon60 = `O'qituvchilar, o'quvchilar va ishchi-xodimlar bilan ochiq uchrashuvlar o'tkazib, nizolar va bo'shliqlarning asl sabablarini bartaraf eting.`;
+        horizon90 = `Dars sifati, metodik qo'llab-quvvatlash va maktab ichki muhitini muntazam monitoring qilish tizimini to'liq ishga tushiring.`;
+      } else {
+        levelTitle = "Shoshilinch metodik va boshqaruv ko'magiga muhtoj rahbar";
+        levelBadgeClass = "bg-rose-100 text-rose-900 border-rose-300";
+        aiOverview = `AI tahlil xulosasi: ${totalScore} / 100.0 ball (${correctTotal}/40 to'g'ri). Rahbarlik qarorlarida tizimlilik va pedagogik-boshqaruv yondashuvlarini mustahkamlash zarur. Metodik qo'llab-quvvatlash va aniq tartib-intizom algoritmlari tavsiya etiladi.`;
+        horizon30 = `Tuman metodik xizmati va tajribali rahbarlar ko'magida "${weakest.label}" hamda "${secondWeakest.label}" yo'nalishlari bo'yicha ustuvor chora-tadbirlar rejasi tuzing.`;
+        horizon60 = `Har bir bo'lim va xodimning vazifasini aniq belgilab, haftalik ishchi yig'ilishlar va diagnostik tahlillarni yo'lga qo'ying.`;
+        horizon90 = `Maktabda ta'lim sifati, o'qituvchilar qo'llab-quvvatlovi va o'quvchi-xodimlar xavfsizligi bo'yicha barqaror boshqaruv tizimini shakllantiring.`;
+      }
+
+      const weakTopicsForGaps = breakdown
+        .filter(b => b.pct < 75)
+        .map(b => `${b.label} (${b.score}/${b.max} · ${b.pct}%)`);
+
+      const gapsText =
+        weakTopicsForGaps.length > 0
+          ? `Rivojlantirilishi lozim bo'lgan rahbarlik yo'nalishlari: ${weakTopicsForGaps.join(", ")}`
+          : "Barcha 4 rahbarlik yo'nalishida yuqori salohiyat (≥75%)";
+
+      return {
+        totalScore,
+        correctTotal,
+        levelTitle,
+        levelBadgeClass,
+        aiOverview,
+        breakdown,
+        weakest,
+        strongest,
+        horizon30,
+        horizon60,
+        horizon90,
+        gapsText
+      };
+    }
+
     const FINNISH_MENTOR_TIPS = [
       "Finlyandiya tajribasida baholash jazolash emas, balki o'quvchi tafakkurini rivojlantirish vositasidir. Har bir diagramma savol shartidagi sonlar asosida chiziladi.",
       "Navoiy viloyati reytingida Karmana tumani (26 maktab) 76.1% umumiy ko‘rsatkich bilan 7-o‘rinni egallagan.",
       "Fanlar kesimida eng yuqori o‘rtacha ko‘rsatkich Chet tili (85.4%), Kimyo (81.0%) va Biologiya (80.6%) fanlarida qayd etildi.",
-      "O'qituvchilar va maktab rahbarlari testlarida 40 ta test savoli beriladi: har bir to'g'ri javobga 2 ball (maksimal 80 ball), Musiqa madaniyati va Jismoniy tarbiyada esa 1 ball (maksimal 40 ball)."
+      "Maktab rahbari uchun 40 ta boshqaruv savoli har biri 2.5 balldan (jami 100 ball) baholanadi va AI salohiyat tahlili bilan tavsiya beriladi."
     ];
 
     const state = {
@@ -1080,6 +1656,14 @@
       selectedSubjectForRanking: "Chet tili",
       labTab: "vocab"
     };
+
+    function isLeaderRole(role) {
+      return role === "Maktab rahbari";
+    }
+
+    function isTeacherRole(role) {
+      return role === "O'qituvchi";
+    }
 
     function isStaffOrLeaderRole(role) {
       return role === "O'qituvchi" || role === "Maktab rahbari";
@@ -1841,63 +2425,37 @@
       };
     }
 
-    function createStaffOrLeaderQuestion(subject, qIdx, isLeader) {
+    function createTeacherQuestion(subject, qIdx) {
       const pts = getTeacherPointsPerQuestion(subject);
       const isSecondStageTheme = qIdx >= 26 || qIdx % 4 === 3;
       const stageBlock = isSecondStageTheme ? "2-bosqich" : "1-bosqich";
       const diffLabel = qIdx < 12 ? "O'rta" : "Murakkab";
-      const rolePrefix = isLeader ? "Rahbarlik va metodik boshqaruv" : "Pedagogik mahorat & Psixologik tayyorgarlik";
 
       if (stageBlock === "2-bosqich") {
-        const pedCases = isLeader
-          ? [
-              {
-                code: "RAH-BOSHQ-01",
-                prompt: `${state.schoolId}-maktabda (${getSchoolSystemLabel(state.schoolId)}) ${subject} yo'nalishida o'quvchilarning 35% i tahliliy masalalarda bo'shliq ko'rsatdi. Maktab rahbarining eng samarali boshqaruv qarori qaysi?`,
-                right: "Mavzular kesimida bo'shliqlarni aniqlash, o'zaro dars tahlili va manzilli metodik yordam rejasini joriy etish",
-                wrong: [
-                  "Faqat nazorat ishlarini ko'paytirib, sababini tahlil qilmaslik",
-                  "Muammoni faqat bitta o'qituvchiga yuklab, umumiy reja tuzmaslik",
-                  "Baholash mezonlarini o'zgartirmasdan hisobotni yopish"
-                ],
-                exp: "Samarali maktab boshqaruvi diagnostika, o'zaro hamkorlik va manzilli metodik qo'llab-quvvatlashga tayanadi."
-              },
-              {
-                code: "RAH-SIFAT-02",
-                prompt: `Maktabda pedagogik jamoaning kasbiy kompetensiyasini oshirish va psixologik zo'riqishning oldini olish uchun rahbar qanday tizimni yo'lga qo'yishi lozim?`,
-                right: "Mentorlik (ustoz-shogird), ochiq darslar muhokamasi va qo'llab-quvvatlovchi ish muhitini yaratish",
-                wrong: [
-                  "Faqat jazo choralari orqali intizomni ushlab turish",
-                  "Metodik muhokamalarni yil oxirida bir marta o'tkazish",
-                  "Yangiliklarni sinovsiz barcha sinflarga bir kunda majburiy kiritish"
-                ],
-                exp: "Finlyandiya va zamonaviy boshqaruvda rahbar nazoratchidan ko'ra ko'proq ta'lim sifati arxitektori va qo'llab-quvvatlovchi liderdir."
-              }
-            ]
-          : [
-              {
-                code: "PED-MAH-01",
-                prompt: `${subject} darsida o'quvchilarning 40% i mavzuni to'liq tushundi, 35% i qisman o'zlashtirdi, 25% i psixologik zo'riqish va mavzu bo'shlig'i sabab qiynaldi. Pedagogik mahorat va psixologik tayyorgarlik nuqtayi nazaridan eng samarali yondashuv qaysi?`,
-                right: "Xavfsiz psixologik muhit yaratish, tabaqalashtirilgan topshiriqlar berish va bosqichma-bosqich formativ qayta aloqa ko'rsatish",
-                wrong: [
-                  "Barcha o'quvchilarga bir xil murakkab nazorat ishini darhol topshirish",
-                  "Qiynalgan guruhni mustaqil o'qishga qoldirib, yangi mavzuni tez o'tib ketish",
-                  "Faqat eng yuqori natijali o'quvchilarni rag'batlantirib, qolganlarga izoh bermaslik"
-                ],
-                exp: "Pedagogik mahorat va psixologik tayyorgarlikda qo'llab-quvvatlovchi muhit, differensial yondashuv va konstruktiv qayta aloqa ustuvor."
-              },
-              {
-                code: "PED-PSI-02",
-                prompt: `O'quvchida imtihon oldi xavotir va o'ziga ishonchsizlik kuzatilganda, ${subject} o'qituvchisining kasbiy kompetensiyasiga mos to'g'ri psixologik-pedagogik harakati qaysi?`,
-                right: "Muvaffaqiyatga erishish mumkin bo'lgan bosqichma-bosqich vazifalar ajratish va jarayonni baholash orqali ishonchni mustahkamlash",
-                wrong: [
-                  "Xavotirni kamaytirish uchun baholash mezonlarini umuman e'lon qilmaslik",
-                  "O'quvchini boshqa sinfdoshlari oldida solishtirib tanbeh berish",
-                  "Psixologik holatni inobatga olmay faqat nazariy ta'rif yodlatish"
-                ],
-                exp: "Psixologik tayyorgarlik va kasbiy kompetensiya o'quvchining ichki motivatsiyasini qo'llab-quvvatlashga qaratiladi."
-              }
-            ];
+        const pedCases = [
+          {
+            code: "PED-MAH-01",
+            prompt: `${subject} darsida o'quvchilarning 40% i mavzuni to'liq tushundi, 35% i qisman o'zlashtirdi, 25% i psixologik zo'riqish va mavzu bo'shlig'i sabab qiynaldi. Pedagogik mahorat va psixologik tayyorgarlik nuqtayi nazaridan eng samarali yondashuv qaysi?`,
+            right: "Xavfsiz psixologik muhit yaratish, tabaqalashtirilgan topshiriqlar berish va bosqichma-bosqich formativ qayta aloqa ko'rsatish",
+            wrong: [
+              "Barcha o'quvchilarga bir xil murakkab nazorat ishini darhol topshirish",
+              "Qiynalgan guruhni mustaqil o'qishga qoldirib, yangi mavzuni tez o'tib ketish",
+              "Faqat eng yuqori natijali o'quvchilarni rag'batlantirib, qolganlarga izoh bermaslik"
+            ],
+            exp: "Pedagogik mahorat va psixologik tayyorgarlikda qo'llab-quvvatlovchi muhit, differensial yondashuv va konstruktiv qayta aloqa ustuvor."
+          },
+          {
+            code: "PED-PSI-02",
+            prompt: `O'quvchida imtihon oldi xavotir va o'ziga ishonchsizlik kuzatilganda, ${subject} o'qituvchisining kasbiy kompetensiyasiga mos to'g'ri psixologik-pedagogik harakati qaysi?`,
+            right: "Muvaffaqiyatga erishish mumkin bo'lgan bosqichma-bosqich vazifalar ajratish va jarayonni baholash orqali ishonchni mustahkamlash",
+            wrong: [
+              "Xavotirni kamaytirish uchun baholash mezonlarini umuman e'lon qilmaslik",
+              "O'quvchini boshqa sinfdoshlari oldida solishtirib tanbeh berish",
+              "Psixologik holatni inobatga olmay faqat nazariy ta'rif yodlatish"
+            ],
+            exp: "Psixologik tayyorgarlik va kasbiy kompetensiya o'quvchining ichki motivatsiyasini qo'llab-quvvatlashga qaratiladi."
+          }
+        ];
         const sc = pedCases[(qIdx + randInt(0, pedCases.length - 1)) % pedCases.length];
         const { options, correctIndex } = makeFourUniqueOptions(sc.right, sc.wrong);
         return {
@@ -1909,7 +2467,7 @@
           difficulty: diffLabel,
           points: pts,
           stage: stageBlock,
-          tag: `[2026 ${state.role} · ${stageBlock} · ${sc.code} · ${rolePrefix}]`,
+          tag: `[2026 O'qituvchi · ${stageBlock} · ${sc.code} · Pedagogik mahorat & Psixologik tayyorgarlik]`,
           text: sc.prompt,
           svg: null,
           options,
@@ -1932,7 +2490,7 @@
         difficulty: diffLabel,
         points: pts,
         stage: stageBlock,
-        tag: `[2026 ${state.role} · ${stageBlock} · ${subject} · ${built.topic}]`,
+        tag: `[2026 O'qituvchi · ${stageBlock} · ${subject} · ${built.topic}]`,
         text: `${built.text} (${state.category} mezoniga ko'ra tahlil qiling.)`,
         svg: null,
         options,
@@ -1941,7 +2499,7 @@
       };
     }
 
-    function generateTestSuiteForRole(subject, isStaffMode, isLeader = false) {
+    function generateTestSuiteForRole(subject, isStaffMode) {
       const seen = getSeenSignaturesSet();
       const totalCount = isStaffMode ? 40 : 30;
       const ptsPerQ = isStaffMode ? getTeacherPointsPerQuestion(subject) : null;
@@ -1972,7 +2530,7 @@
           let attempts = 0;
           do {
             qObj = isStaffMode
-              ? createStaffOrLeaderQuestion(subject, i + attempts, isLeader)
+              ? createTeacherQuestion(subject, i + attempts)
               : createStudentQuestion(subject, diff, i + attempts);
             qObj.number = i + 1;
             qObj.points = qPts;
@@ -2153,7 +2711,7 @@
       document.getElementById("zuhraXpBadge").textContent = `${state.xp} XP · ${state.streak} kunlik seriya`;
       if (state.role === "Maktab rahbari") {
         document.getElementById("zuhraProfileBadge").textContent =
-          `Maktab rahbari · Rahbarlik & Metodik test (40 savol · ${getTeacherMaxScore(state.subject)} ball)`;
+          "Maktab rahbari · Fan tanlanmaydi · Boshqaruv va ta'lim sifati (40 savol × 2.5 ball = 100.0 ball)";
       } else if (state.role === "O'qituvchi") {
         document.getElementById("zuhraProfileBadge").textContent =
           `O'qituvchi · Attestatsiya (40 savol · ${getTeacherMaxScore(state.subject)} ball)`;
@@ -2253,24 +2811,35 @@
         }
         syncFormInputsFromState();
       }
+
+      const isLeader = isLeaderRole(state.role);
+      const isTeacher = isTeacherRole(state.role);
       const subj = document.getElementById("wfSubjectSelect").value || state.subject;
       state.subject = subj;
-      const isStaff = isStaffOrLeaderRole(state.role);
+
+      const subjWrap = document.getElementById("wfSubjectSelectWrap");
+      const leaderNoSubjBox = document.getElementById("wfLeaderNoSubjectInfo");
+      if (subjWrap) subjWrap.classList.toggle("hidden", isLeader);
+      if (leaderNoSubjBox) leaderNoSubjBox.classList.toggle("hidden", !isLeader);
 
       const stuFields = document.getElementById("wfStudentFields");
       const tchFields = document.getElementById("wfTeacherFields");
-      stuFields.classList.toggle("hidden", isStaff);
-      tchFields.classList.toggle("hidden", !isStaff);
-      tchFields.classList.toggle("grid", isStaff);
+      stuFields.classList.toggle("hidden", isLeader || isTeacher);
+      tchFields.classList.toggle("hidden", !(isLeader || isTeacher));
+      tchFields.classList.toggle("grid", isLeader || isTeacher);
 
-      if (isStaff) {
+      if (isLeader) {
+        document.getElementById("wfModeSummary").innerHTML =
+          "Rejim: <strong>Maktab rahbari (Fan tanlanmaydi · 40 savol)</strong> · Metodik ish, o'qituvchilar, o'quvchilar va ishchi-xodimlar bilan ishlash · Har bir savol <strong>2.5 ball</strong> (jami <strong>100.0 ball</strong>) + AI tahlil va tavsiya";
+        document.getElementById("startDiagBtn").textContent = "40 savollik rahbarlik testini boshlash →";
+      } else if (isTeacher) {
         const ptsQ = getTeacherPointsPerQuestion(subj);
         const maxS = getTeacherMaxScore(subj);
         const exceptionNote = isReducedPointSubject(subj)
           ? " (Istisno fan: 1 ball × 40 = 40 ball)"
           : " (2 ball × 40 = 80 ball)";
         document.getElementById("wfModeSummary").innerHTML =
-          `Rejim: <strong>${state.role} (40 savol)</strong> · ${ptsQ} ball/savol, maksimal <strong>${maxS} ball</strong>${exceptionNote}`;
+          `Rejim: <strong>O'qituvchi (Attestatsiya · 40 savol)</strong> · ${ptsQ} ball/savol, maksimal <strong>${maxS} ball</strong>${exceptionNote}`;
         document.getElementById("startDiagBtn").textContent = "40 savollik testni boshlash →";
       } else {
         document.getElementById("wfModeSummary").innerHTML =
@@ -2292,18 +2861,28 @@
       state.experience = Number(document.getElementById("wfExpInput").value) || 9;
       state.subject = document.getElementById("wfSubjectSelect").value;
 
-      const isStaff = isStaffOrLeaderRole(state.role);
-      const isLeader = state.role === "Maktab rahbari";
-      state.diagQuestions = generateTestSuiteForRole(state.subject, isStaff, isLeader);
+      const isLeader = isLeaderRole(state.role);
+      const isTeacher = isTeacherRole(state.role);
+
+      if (isLeader) {
+        state.diagQuestions = generateLeader40Questions();
+      } else {
+        state.diagQuestions = generateTestSuiteForRole(state.subject, isTeacher);
+      }
+
       state.diagAnswers = {};
       state.diagSubmitted = false;
 
       const totalQ = state.diagQuestions.length;
-      const maxPts = isStaff ? getTeacherMaxScore(state.subject) : 50.0;
+      const maxPts = isLeader ? 100.0 : isTeacher ? getTeacherMaxScore(state.subject) : 50.0;
 
-      document.getElementById("diagSubjectTag").textContent = state.subject;
-      document.getElementById("diagRoleTag").textContent = isStaff
-        ? `${state.role} (${state.category})`
+      document.getElementById("diagSubjectTag").textContent = isLeader
+        ? "Rahbarlik va boshqaruv (Fan tanlanmaydi)"
+        : state.subject;
+      document.getElementById("diagRoleTag").textContent = isLeader
+        ? `Maktab rahbari · 2.5 ball/savol`
+        : isTeacher
+        ? `O'qituvchi (${state.category})`
         : `O'quvchi · ${state.grade} (${state.age} yosh) · BBA/DTM`;
       document.getElementById("diagSchoolTag").textContent = `${state.schoolId}-maktab`;
       document.getElementById("diagTitleHeading").textContent =
@@ -2463,9 +3042,124 @@
     }
 
     function finishDiagnosticTest() {
+      const isLeader = isLeaderRole(state.role);
+      const isTeacher = isTeacherRole(state.role);
       const isStaff = isStaffOrLeaderRole(state.role);
       const totalQ = state.diagQuestions.length;
-      const maxScore = isStaff ? getTeacherMaxScore(state.subject) : 50.0;
+
+      if (isLeader) {
+        const analysis = analyzePrincipalLeadershipScore(state.diagQuestions, state.diagAnswers);
+        const maxScore = 100.0;
+        const score = analysis.totalScore;
+        const correct = analysis.correctTotal;
+        const pct = computeSafePercent(score, maxScore);
+
+        state.diagSubmitted = true;
+        state.xp += Math.max(20, Math.round(score * 0.4));
+        updateZuhraHeader();
+
+        renderQuestionCards("diagQuestionsContainer", state.diagQuestions, state.diagAnswers, true, "diag");
+        document.getElementById("diagSubmitPanel").classList.add("hidden");
+
+        appendResultRecord({
+          schoolId: state.schoolId,
+          system: getSchoolSystemLabel(state.schoolId),
+          role: state.role,
+          category: state.category,
+          name: state.userName,
+          subject: "Rahbarlik salohiyati (4 yo'nalish · fan tanlanmaydi)",
+          score,
+          maxScore,
+          correct,
+          totalQ,
+          pct,
+          stage1: `${analysis.breakdown[0].score}/${analysis.breakdown[0].max} (Metodika)`,
+          stage2: `${analysis.breakdown[1].score + analysis.breakdown[2].score + analysis.breakdown[3].score}/75 (Jamoa & Muhit)`,
+          gaps: analysis.gapsText,
+          date: new Date().toLocaleDateString("uz-UZ")
+        });
+
+        const topicsCardsHtml = analysis.breakdown
+          .map(b => {
+            const barColor =
+              b.pct >= 80 ? "bg-emerald-600" : b.pct >= 65 ? "bg-blue-600" : b.pct >= 45 ? "bg-amber-500" : "bg-rose-600";
+            const adviceText = b.pct >= 75 ? b.strengthTip : b.gapTip;
+            return `
+              <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-extrabold text-slate-900">${b.label}</span>
+                  <span class="text-xs font-black text-blue-900">${b.score} / ${b.max} (${b.pct}%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                  <div class="h-full ${barColor}" style="width: ${b.pct}%"></div>
+                </div>
+                <p class="text-[11px] text-slate-700 leading-relaxed">
+                  <strong>${b.pct >= 75 ? "Kuchli tomon:" : "AI tavsiya:"}</strong> ${adviceText}
+                </p>
+              </div>
+            `;
+          })
+          .join("");
+
+        document.getElementById("diagResultBox").innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">
+                  ${state.schoolId}-maktab · Maktab rahbari · 40 savol × 2.5 ball
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${analysis.levelBadgeClass}">
+                  ${analysis.levelTitle}
+                </span>
+              </div>
+              <h3 class="text-lg font-black text-slate-900 mt-1">${state.userName} — Rahbarlik salohiyati AI tahlili</h3>
+            </div>
+            <div class="text-right">
+              <div class="text-2xl font-black text-blue-900">${score.toFixed(1)} / 100.0 ball</div>
+              <div class="text-xs font-bold text-emerald-700">${correct}/${totalQ} to'g'ri (${pct}%)</div>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-indigo-50/80 border border-indigo-200 text-xs sm:text-sm text-indigo-950 leading-relaxed">
+            ${analysis.aiOverview}
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${topicsCardsHtml}
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200 space-y-1">
+              <div class="text-xs font-extrabold text-blue-900">1–30 KUNLIK RAHBARLIK REJASI</div>
+              <p class="text-xs text-blue-950 leading-relaxed">${analysis.horizon30}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-1">
+              <div class="text-xs font-extrabold text-indigo-900">31–60 KUNLIK RAHBARLIK REJASI</div>
+              <p class="text-xs text-indigo-950 leading-relaxed">${analysis.horizon60}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
+              <div class="text-xs font-extrabold text-emerald-900">61–90 KUNLIK RAHBARLIK REJASI</div>
+              <p class="text-xs text-emerald-950 leading-relaxed">${analysis.horizon90}</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button type="button" onclick="goToStep(3)" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
+              ← Savollar izohiga qaytish
+            </button>
+            <button type="button" onclick="startDiagnosticTest()" class="px-4 py-2.5 rounded-xl bg-blue-800 text-white text-xs font-bold cursor-pointer">
+              Yangi 40 savollik rahbarlik testini boshlash
+            </button>
+          </div>
+        `;
+
+        savePlatformState();
+        goToStep(4);
+        showToast(`Rahbarlik testi yakunlandi: ${score.toFixed(1)} / 100.0 ball`);
+        return;
+      }
+
+      const maxScore = isTeacher ? getTeacherMaxScore(state.subject) : 50.0;
 
       let score = 0;
       let correct = 0;
@@ -2509,7 +3203,7 @@
         weakAreas.push("1-bosqich (fan/nazariya)");
       }
       if (stage2Total > 0 && stage2Correct / stage2Total < 0.7) {
-        weakAreas.push("2-bosqich (pedagogik/boshqaruv/psixologik)");
+        weakAreas.push("2-bosqich (pedagogik/psixologik)");
       }
       Object.entries(diffStats).forEach(([dName, st]) => {
         if (st.total > 0 && st.ok / st.total < 0.65) {
@@ -2545,7 +3239,7 @@
               <div class="text-[11px] text-blue-800 mt-0.5">Har bir to'g'ri javob: ${getTeacherPointsPerQuestion(state.subject)} ball (maksimal ${maxScore} ball)</div>
             </div>
             <div class="p-3.5 rounded-xl bg-purple-50 border border-purple-200">
-              <div class="text-xs font-extrabold text-purple-900">2-bosqich: Pedagogik mahorat / Boshqaruv / Psixologiya</div>
+              <div class="text-xs font-extrabold text-purple-900">2-bosqich: Pedagogik mahorat va psixologik tayyorgarlik</div>
               <div class="text-base font-black text-purple-950 mt-0.5">${stage2Correct} / ${stage2Total} to'g'ri</div>
               <div class="text-[11px] text-purple-800 mt-0.5">Amaliy vaziyatlar va kompetensiyalar tahlili</div>
             </div>
@@ -2586,7 +3280,7 @@
             <div class="text-xs font-extrabold text-indigo-900">31–60 KUNLIK BOSQICH</div>
             <p class="text-xs text-indigo-950 leading-relaxed">
               ${isStaff
-                ? `Differensial o'qitish, metodik qo'llab-quvvatlash va psixologik tayyorgarlik keys-topshiriqlarini amaliyotga tatbiq etish.`
+                ? `Differensial o'qitish va psixologik tayyorgarlik keys-topshiriqlarini amaliyotga tatbiq etish.`
                 : `O'rta va murakkab masalalarni mustaqil yechish, vaqt bo'yicha sinovlarni muntazam topshirish.`}
             </p>
           </div>
@@ -3187,243 +3881,203 @@
         {
           partner: "What is your main goal for this school term?",
           good: "My goal is to improve my academic vocabulary and pass the mock exam.",
-          bad: "My goal is yesterday improve vocabulary.",
-          goodNote: "To'g'ri va ravon gap! Maqsad aniq ifodalangan. (+15 XP)",
-          badNote: "To'g'ri shakl: My goal is to improve my vocabulary..."
-        },
-        {
-          partner: "Could you explain how you solved that problem?",
-          good: "Sure, first I analyzed the data and then checked the formula.",
-          bad: "Sure, first I analyzing data yesterday.",
-          goodNote: "Zo'r tushuntirish! Ketma-ketlik aniq va grammatik jihatdan to'g'ri. (+15 XP)",
-          badNote: "O'tgan zamondagi ketma-ket harakatlar Past Simple bilan ifodalanadi."
+          bad: "My goal is pass mock exam tomorrow always.",
+          goodNote: "To'g'ri va tabiiy akademik inglizcha gap! (+15 XP)",
+          badNote: "To + verb (to improve, to pass) tuzilmasiga e'tibor bering."
         }
       ],
       grammar: [
         {
-          title: "Grammatika konstruktori (Conditional Type 2)",
-          tokens: "[ more / read / would / books / they / if ]",
-          answer: "if they read more books they would",
-          placeholder: "Gapni yozing..."
+          prompt: "So'zlarni to'g'ri tartibda joylashtiring (Present Perfect):",
+          chunks: ["finished", "has", "Sardor", "project", "his"],
+          correctSentence: "Sardor has finished his project"
         },
         {
-          title: "Grammatika konstruktori (Present Perfect)",
-          tokens: "[ finished / has / homework / she / her ]",
-          answer: "she has finished her homework",
-          placeholder: "Gapni yozing..."
-        },
-        {
-          title: "Grammatika konstruktori (Future Plan)",
-          tokens: "[ going / are / to / we / win ]",
-          answer: "we are going to win",
-          placeholder: "Gapni yozing..."
-        }
-      ],
-      fun: [
-        {
-          prompt: "Ingliz tilida <strong>\"bookworm\"</strong> — \"kitob qurti\" (ko'p o'qiydigan odam). \"Diqqat bilan eshitishga tayyor\" ma'nosidagi ibora qaysi?",
-          good: "\"I'm all ears!\" (Diqqat bilan eshitaman)",
-          bad: "\"I'm cold turkey!\"",
-          goodNote: "To'g'ri! \"All ears\" — diqqat bilan eshitishga tayyor. (+15 XP)",
-          badNote: "To'g'ri javob: \"I'm all ears!\""
-        },
-        {
-          prompt: "<strong>\"Piece of cake\"</strong> iborasi ingliz tilida nimani anglatadi?",
-          good: "Juda oson ish / muammosiz vazifa",
-          bad: "Shirinlik pishirish retsepti",
-          goodNote: "Barakalla! \"Piece of cake\" — juda oson degan ma'noni bildiradi. (+15 XP)",
-          badNote: "To'g'ri javob: \"Juda oson ish / muammosiz vazifa\"."
-        },
-        {
-          prompt: "<strong>\"Hit the books\"</strong> iborasi qanday ma'noni bildiradi?",
-          good: "Darsga / o'qishga jiddiy kirishish",
-          bad: "Kitobni urib qo'yish",
-          goodNote: "Ajoyib! \"Hit the books\" — faol o'qish va tayyorlanish demakdir. (+15 XP)",
-          badNote: "To'g'ri javob: \"Darsga / o'qishga jiddiy kirishish\"."
+          prompt: "So'zlarni to'g'ri tartibda joylashtiring (First Conditional):",
+          chunks: ["study", "will", "you", "pass", "if", "hard"],
+          correctSentence: "If you study hard will pass"
         }
       ]
     };
 
-    const labSession = {
-      index: 0,
-      correctCount: 0,
-      answeredCount: 0,
-      finished: false
+    let labState = {
+      vocabIdx: 0,
+      dialogueIdx: 0,
+      grammarIdx: 0,
+      grammarPicked: [],
+      funScore: 0,
+      funPair: null
     };
 
-    function setLabTab(tabName) {
-      state.labTab = tabName;
-      labSession.index = 0;
-      labSession.correctCount = 0;
-      labSession.answeredCount = 0;
-      labSession.finished = false;
+    function setLabTab(tab) {
+      state.labTab = tab;
       ["vocab", "dialogue", "grammar", "fun"].forEach(t => {
-        document.getElementById(`labTab-${t}`).className =
-          t === tabName
+        const btn = document.getElementById(`labTab-${t}`);
+        if (!btn) return;
+        btn.className =
+          t === tab
             ? "min-h-[42px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold bg-purple-700 text-white shadow-sm cursor-pointer"
             : "min-h-[42px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold bg-purple-50 text-purple-900 border border-purple-200 cursor-pointer";
       });
       savePlatformState();
-      renderLanguageLabContent();
+      renderLangLab();
     }
 
-    function stepLabQuestion(delta) {
-      const items = LAB_BANK[state.labTab] || LAB_BANK.vocab;
-      labSession.finished = false;
-      const nextIdx = labSession.index + delta;
-      if (nextIdx < 0) {
-        labSession.index = items.length - 1;
-      } else if (nextIdx >= items.length) {
-        labSession.index = 0;
-      } else {
-        labSession.index = nextIdx;
-      }
-      renderLanguageLabContent();
-    }
-
-    function finishLabSession() {
-      labSession.finished = true;
-      renderLanguageLabContent();
-    }
-
-    function restartLabSession() {
-      labSession.index = 0;
-      labSession.correctCount = 0;
-      labSession.answeredCount = 0;
-      labSession.finished = false;
-      renderLanguageLabContent();
-    }
-
-    function renderLabNavFooter(totalItems) {
-      return `
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-purple-200">
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="stepLabQuestion(-1)" class="px-3.5 py-2 rounded-xl bg-white hover:bg-purple-50 border border-purple-300 text-xs font-extrabold text-purple-950 cursor-pointer">
-              ← Ortga
-            </button>
-            <button type="button" onclick="stepLabQuestion(1)" class="px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-extrabold cursor-pointer">
-              Keyingi savol →
-            </button>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] font-bold text-slate-500">Savol ${labSession.index + 1} / ${totalItems}</span>
-            <button type="button" onclick="finishLabSession()" class="px-3.5 py-2 rounded-xl bg-purple-900 hover:bg-purple-950 text-white text-xs font-extrabold cursor-pointer">
-              Yakunlash
-            </button>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderLanguageLabContent() {
+    function renderLangLab() {
       const box = document.getElementById("langLabWorkspace");
-      const items = LAB_BANK[state.labTab] || LAB_BANK.vocab;
-
-      if (labSession.finished) {
-        box.innerHTML = `
-          <div class="p-4 rounded-2xl bg-white border border-purple-200 space-y-3">
-            <div class="text-sm font-black text-purple-950">Laboratoriya mashg'uloti yakunlandi!</div>
-            <div class="text-xs text-slate-700">
-              Urinishlar soni: <strong>${labSession.answeredCount}</strong> ta · To'g'ri javoblar: <strong>${labSession.correctCount}</strong> ta · Joriy XP: <strong>${state.xp} XP</strong>
-            </div>
-            <div class="flex flex-wrap gap-2 pt-1">
-              <button type="button" onclick="restartLabSession()" class="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-extrabold cursor-pointer">
-                Qayta boshlash
-              </button>
-              <button type="button" onclick="stepLabQuestion(1)" class="px-4 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-950 text-xs font-extrabold cursor-pointer">
-                ← Savollarga qaytish
-              </button>
-            </div>
-          </div>
-        `;
-        return;
-      }
-
-      const cur = items[labSession.index % items.length];
+      if (!box) return;
 
       if (state.labTab === "vocab") {
+        const item = LAB_BANK.vocab[labState.vocabIdx % LAB_BANK.vocab.length];
         box.innerHTML = `
-          <div class="text-xs font-extrabold text-purple-900">Lug'at sprinti (${labSession.index + 1}/${items.length}): "${cur.word}"</div>
-          <p class="text-xs text-slate-600">Izoh: ${cur.hint}</p>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input id="labAnswerInput" type="text" placeholder="O'zbekcha ma'nosini yozing..." class="flex-1 p-2.5 rounded-xl border border-purple-300 bg-white text-xs font-semibold" />
-            <button type="button" onclick="verifyLabText('${cur.ans}')" class="px-4 py-2 rounded-xl bg-purple-700 text-white text-xs font-bold cursor-pointer">Tekshirish</button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-700 text-white">LUG'AT SPRINTI · SO'Z #${labState.vocabIdx + 1}</span>
+            <button type="button" onclick="labState.vocabIdx++; renderLangLab();" class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-extrabold text-purple-900 cursor-pointer">
+              Keyingi so'z →
+            </button>
           </div>
-          <div id="labStatusMsg" class="text-xs font-bold"></div>
-          ${renderLabNavFooter(items.length)}
+          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-purple-200 space-y-2">
+            <div class="text-xl sm:text-2xl font-black text-purple-950">${item.word}</div>
+            <p class="text-xs sm:text-sm text-slate-600">Izoh: <strong>${item.hint}</strong></p>
+            <div class="flex flex-col sm:flex-row gap-2 pt-2">
+              <input id="labVocabInput" type="text" placeholder="O'zbekcha ma'nosini yozing..." class="min-h-[44px] flex-1 p-3 rounded-xl border border-purple-300 text-xs sm:text-sm font-semibold" />
+              <button type="button" onclick="checkLabVocab('${item.ans}')" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
+                Tekshirish
+              </button>
+            </div>
+            <p id="labVocabFeedback" class="text-xs sm:text-sm font-bold text-purple-900 pt-1"></p>
+          </div>
         `;
       } else if (state.labTab === "dialogue") {
+        const d = LAB_BANK.dialogue[labState.dialogueIdx % LAB_BANK.dialogue.length];
         box.innerHTML = `
-          <div class="text-xs font-extrabold text-purple-900">Muloqot savol-javob mashqi (${labSession.index + 1}/${items.length})</div>
-          <p class="text-xs text-slate-700"><strong>Partner:</strong> "${cur.partner}"</p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" onclick="verifyLabChoice(true, '${cur.goodNote.replace(/'/g, "\\'")}')" class="p-2.5 rounded-xl bg-white hover:bg-purple-50 border border-purple-300 text-left text-xs font-semibold cursor-pointer">
-              "${cur.good}"
-            </button>
-            <button type="button" onclick="verifyLabChoice(false, '${cur.badNote.replace(/'/g, "\\'")}')" class="p-2.5 rounded-xl bg-white hover:bg-purple-50 border border-purple-300 text-left text-xs font-semibold cursor-pointer">
-              "${cur.bad}"
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-fuchsia-700 text-white">SAVOL-JAVOB · DIALOG #${labState.dialogueIdx + 1}</span>
+            <button type="button" onclick="labState.dialogueIdx++; renderLangLab();" class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-extrabold text-purple-900 cursor-pointer">
+              Keyingi dialog →
             </button>
           </div>
-          <div id="labStatusMsg" class="text-xs font-bold"></div>
-          ${renderLabNavFooter(items.length)}
+          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-purple-200 space-y-3">
+            <p class="text-xs sm:text-sm font-extrabold text-slate-900">Suhbatdosh: "${d.partner}"</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <button type="button" onclick="showDialogueReply(true, '${d.goodNote.replace(/'/g, "\\'")}')" class="min-h-[48px] text-left p-3.5 rounded-xl border border-emerald-300 bg-emerald-50/70 hover:bg-emerald-100 text-xs sm:text-sm font-bold text-emerald-950 cursor-pointer">
+                "${d.good}"
+              </button>
+              <button type="button" onclick="showDialogueReply(false, '${d.badNote.replace(/'/g, "\\'")}')" class="min-h-[48px] text-left p-3.5 rounded-xl border border-rose-300 bg-rose-50/70 hover:bg-rose-100 text-xs sm:text-sm font-bold text-rose-950 cursor-pointer">
+                "${d.bad}"
+              </button>
+            </div>
+            <p id="labDialogueFeedback" class="text-xs sm:text-sm font-bold text-purple-950"></p>
+          </div>
         `;
       } else if (state.labTab === "grammar") {
+        const g = LAB_BANK.grammar[labState.grammarIdx % LAB_BANK.grammar.length];
+        const assembled = labState.grammarPicked.join(" ");
         box.innerHTML = `
-          <div class="text-xs font-extrabold text-purple-900">${cur.title} (${labSession.index + 1}/${items.length})</div>
-          <p class="text-xs text-slate-700">So'zlarni to'g'ri tartibga keltiring: <code>${cur.tokens}</code></p>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input id="labAnswerInput" type="text" placeholder="${cur.placeholder}" class="flex-1 p-2.5 rounded-xl border border-purple-300 bg-white text-xs font-semibold" />
-            <button type="button" onclick="verifyLabText('${cur.answer}')" class="px-4 py-2 rounded-xl bg-purple-700 text-white text-xs font-bold cursor-pointer">Tekshirish</button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-purple-800 text-white">GRAMMATIKA KONSTRUKTORI</span>
+            <button type="button" onclick="labState.grammarIdx++; labState.grammarPicked=[]; renderLangLab();" class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-purple-300 text-xs font-extrabold text-purple-900 cursor-pointer">
+              Yangi gap →
+            </button>
           </div>
-          <div id="labStatusMsg" class="text-xs font-bold"></div>
-          ${renderLabNavFooter(items.length)}
+          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-purple-200 space-y-3">
+            <p class="text-xs sm:text-sm font-bold text-slate-800">${g.prompt}</p>
+            <div class="flex flex-wrap gap-2">
+              ${g.chunks
+                .map(
+                  ch => `<button type="button" onclick="pickGrammarChunk('${ch}')" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-950 text-xs sm:text-sm font-extrabold cursor-pointer">${ch}</button>`
+                )
+                .join("")}
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 min-h-[44px] text-xs sm:text-sm font-extrabold text-slate-900">
+              Yig'ilgan gap: ${assembled || "..."}
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="checkGrammarSentence('${g.correctSentence}')" class="min-h-[42px] px-4 py-2 rounded-xl bg-purple-700 text-white text-xs sm:text-sm font-extrabold cursor-pointer">Tekshirish</button>
+              <button type="button" onclick="labState.grammarPicked=[]; renderLangLab();" class="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 text-slate-800 text-xs sm:text-sm font-bold cursor-pointer">Tozalash</button>
+            </div>
+            <p id="labGrammarFeedback" class="text-xs sm:text-sm font-bold text-purple-950"></p>
+          </div>
         `;
       } else {
+        const pairs = [
+          { en: "Knowledge", uz: "Bilim", wrong: "Safar" },
+          { en: "Future", uz: "Kelajak", wrong: "O'tmish" },
+          { en: "Success", uz: "Muvaffaqiyat", wrong: "Xato" },
+          { en: "Discovery", uz: "Kashfiyot", wrong: "Savol" }
+        ];
+        const cur = pairs[Math.abs(labState.funScore) % pairs.length];
+        const choices = shuffleCopy([cur.uz, cur.wrong]);
         box.innerHTML = `
-          <div class="text-xs font-extrabold text-purple-900">Anti-zerikish mini-o'yini (${labSession.index + 1}/${items.length})</div>
-          <p class="text-xs text-slate-700">${cur.prompt}</p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" onclick="verifyLabChoice(true, '${cur.goodNote.replace(/'/g, "\\'")}')" class="p-2.5 rounded-xl bg-white hover:bg-purple-50 border border-purple-300 text-left text-xs font-semibold cursor-pointer">
-              ${cur.good}
-            </button>
-            <button type="button" onclick="verifyLabChoice(false, '${cur.badNote.replace(/'/g, "\\'")}')" class="p-2.5 rounded-xl bg-white hover:bg-purple-50 border border-purple-300 text-left text-xs font-semibold cursor-pointer">
-              ${cur.bad}
-            </button>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-fuchsia-700 text-white">ZERIKISHGA QARSHI TEZKOR O'YIN</span>
+            <span class="text-xs sm:text-sm font-extrabold text-purple-950">Ball: ${labState.funScore}</span>
           </div>
-          <div id="labStatusMsg" class="text-xs font-bold"></div>
-          ${renderLabNavFooter(items.length)}
+          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-purple-200 space-y-3">
+            <p class="text-xs sm:text-sm text-slate-600">Qaysi tarjima <strong>"${cur.en}"</strong> so'ziga mos?</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${choices
+                .map(
+                  ch => `<button type="button" onclick="playFunChoice('${ch === cur.uz}')" class="min-h-[48px] p-3.5 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 text-xs sm:text-sm font-extrabold text-purple-950 cursor-pointer">${ch}</button>`
+                )
+                .join("")}
+            </div>
+          </div>
         `;
       }
     }
 
-    function verifyLabText(expected) {
-      const val = (document.getElementById("labAnswerInput").value || "").trim().toLowerCase().replace(/[.!?]/g, "");
-      const msg = document.getElementById("labStatusMsg");
-      labSession.answeredCount++;
+    function checkLabVocab(expected) {
+      const val = (document.getElementById("labVocabInput").value || "").trim().toLowerCase();
+      const fb = document.getElementById("labVocabFeedback");
       if (val && expected.toLowerCase().includes(val)) {
-        labSession.correctCount++;
+        fb.textContent = `To'g'ri! "${expected}" (+15 XP)`;
         state.xp += 15;
         updateZuhraHeader();
         savePlatformState();
-        msg.className = "text-xs font-bold text-emerald-700";
-        msg.textContent = `Barakalla! To'g'ri javob (+15 XP). Namuna: ${expected}`;
       } else {
-        msg.className = "text-xs font-bold text-rose-700";
-        msg.textContent = `Qayta urinib ko'ring. To'g'ri javob: ${expected}`;
+        fb.textContent = `To'g'ri javob: "${expected}". Yana bir bor sinab ko'ring!`;
       }
     }
 
-    function verifyLabChoice(isOk, feedback) {
-      const msg = document.getElementById("labStatusMsg");
-      labSession.answeredCount++;
-      if (isOk) {
-        labSession.correctCount++;
+    function showDialogueReply(isGood, note) {
+      document.getElementById("labDialogueFeedback").textContent = note;
+      if (isGood) {
         state.xp += 15;
         updateZuhraHeader();
         savePlatformState();
       }
-      msg.className = isOk ? "text-xs font-bold text-emerald-700" : "text-xs font-bold text-rose-700";
-      msg.textContent = feedback;
+    }
+
+    function pickGrammarChunk(ch) {
+      labState.grammarPicked.push(ch);
+      renderLangLab();
+    }
+
+    function checkGrammarSentence(target) {
+      const got = labState.grammarPicked.join(" ").trim();
+      const fb = document.getElementById("labGrammarFeedback");
+      if (got === target) {
+        fb.textContent = `Barakalla! To'g'ri gap: "${target}" (+20 XP)`;
+        state.xp += 20;
+        updateZuhraHeader();
+        savePlatformState();
+      } else {
+        fb.textContent = `Siz yig'dingiz: "${got || "—"}" · Namuna: "${target}"`;
+      }
+    }
+
+    function playFunChoice(isCorrect) {
+      if (isCorrect === "true" || isCorrect === true) {
+        labState.funScore += 10;
+        state.xp += 10;
+        updateZuhraHeader();
+        savePlatformState();
+        showToast("To'g'ri! +10 ball va +10 XP");
+      } else {
+        showToast("Boshqa variantni sinab ko'ring!");
+      }
+      renderLangLab();
     }
 
     function getStoredResults() {
@@ -3434,366 +4088,269 @@
       }
     }
 
-    function appendResultRecord(record) {
+    function appendResultRecord(rec) {
       try {
         const list = getStoredResults();
-        list.unshift(record);
-        localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(list.slice(0, 1000)));
+        list.unshift({
+          ...rec,
+          timestamp: new Date().toISOString()
+        });
+        localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(list.slice(0, 500)));
       } catch (err) {}
     }
 
     function openAdminModal() {
       if (!isMainHomeActive()) {
-        showToast("Admin panel faqat Bosh sahifada ochiladi.");
+        showToast("Admin oynasi faqat 1-QADAM · Bosh sahifada faol.");
         return;
       }
+      document.getElementById("adminModalOverlay").classList.remove("hidden");
       document.getElementById("adminPinField").value = "";
       document.getElementById("adminAuthBox").classList.remove("hidden");
       document.getElementById("adminExportBox").classList.add("hidden");
-      document.getElementById("adminModalOverlay").classList.remove("hidden");
     }
 
     function closeAdminModal() {
-      const overlay = document.getElementById("adminModalOverlay");
-      if (overlay) {
-        overlay.classList.add("hidden");
-      }
+      document.getElementById("adminModalOverlay").classList.add("hidden");
     }
 
     function unlockAdminPanel() {
-      const enteredPin = (document.getElementById("adminPinField").value || "").trim();
-      if (enteredPin !== ADMIN_PIN) {
-        showToast("PIN kod noto'g'ri! Qayta kiriting.");
+      const pin = document.getElementById("adminPinField").value.trim();
+      if (pin !== ADMIN_PIN) {
+        showToast("PIN kod noto'g'ri!");
+        return;
+      }
+      const resList = getStoredResults();
+      const leadersCnt = resList.filter(r => r.role === "Maktab rahbari").length;
+      document.getElementById("adminTotalResults").textContent = resList.length;
+      document.getElementById("adminLeadersCount").textContent = leadersCnt;
+      document.getElementById("adminSeenQuestionsCount").textContent = getSeenSignaturesSet().size;
+      document.getElementById("adminAuthBox").classList.add("hidden");
+      document.getElementById("adminExportBox").classList.remove("hidden");
+    }
+
+    function buildGapRecommendation(rec) {
+      const role = rec.role || "";
+      const subj = rec.subject || "";
+      const gaps = rec.gaps || "";
+      if (role === "Maktab rahbari") {
+        return `Rahbarlik salohiyati tahlili (${gaps}): Metodik hamrohlik, o'qituvchilar mentorligi, o'quvchilar qo'llab-quvvatlovi va xodimlar nazorat ro'yxatlari bo'yicha 30-60-90 kunlik chora-tadbir rejasini amalga oshiring.`;
+      }
+      if (role === "O'qituvchi") {
+        return `Attestatsiya tahlili (${gaps}): ${subj} fanida 1-bosqich mavzulari va 2-bosqich (pedagogik mahorat hamda psixologik tayyorgarlik) keys-topshiriqlari bo'yicha amaliy mashqlar bajaring.`;
+      }
+      if (role === "Abituriyent") {
+        return `Abituriyent tahlili (${gaps}): ${subj} yo'nalishida past ball bergan bloklarni ajratib, vaqt hisobida test yechish va xatolar tahlilini kuchaytiring.`;
+      }
+      return `O'quvchi tahlili (${gaps}): ${subj} fanidan grafik/sxemali masalalar va murakkab darajadagi savollar ustida bosqichma-bosqich ishlang.`;
+    }
+
+    function downloadResultsFile(ext) {
+      const rows = getStoredResults();
+      const headers = [
+        "Maktab",
+        "Baholash tizimi",
+        "Rol",
+        "Sinf / Toifa",
+        "F.I.Sh",
+        "Fan / Yo'nalish",
+        "Ball",
+        "Maks ball",
+        "Foiz (%)",
+        "1-bosqich",
+        "2-bosqich",
+        "Aniqlangan bo'shliqlar",
+        "Bo'shliqlarni to'ldirish tavsiyasi",
+        "Sana"
+      ];
+
+      if (ext === "csv") {
+        const lines = [
+          headers.join(","),
+          ...rows.map(r => {
+            const pctVal =
+              typeof r.pct === "number" && Number.isFinite(r.pct)
+                ? r.pct
+                : computeSafePercent(r.score, r.maxScore);
+            const recText = buildGapRecommendation(r);
+            return [
+              `"${r.schoolId}-maktab"`,
+              `"${r.system || ""}"`,
+              `"${r.role || ""}"`,
+              `"${r.category || ""}"`,
+              `"${(r.name || "").replace(/"/g, '""')}"`,
+              `"${(r.subject || "").replace(/"/g, '""')}"`,
+              r.score,
+              r.maxScore,
+              pctVal,
+              `"${r.stage1 || ""}"`,
+              `"${r.stage2 || ""}"`,
+              `"${(r.gaps || "").replace(/"/g, '""')}"`,
+              `"${recText.replace(/"/g, '""')}"`,
+              `"${r.date || ""}"`
+            ].join(",");
+          })
+        ];
+        const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "karmana_natijalar_tahlili_2026.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(".CSV hisobot yuklab olindi!");
         return;
       }
 
-      const allRes = getStoredResults();
-      const leadersCount = allRes.filter(r => r.role === "Maktab rahbari").length;
+      const leaderRows = rows.filter(r => r.role === "Maktab rahbari");
+      const esc = v =>
+        String(v ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
 
-      document.getElementById("adminAuthBox").classList.add("hidden");
-      document.getElementById("adminExportBox").classList.remove("hidden");
-      document.getElementById("adminTotalResults").textContent = String(allRes.length);
-      document.getElementById("adminLeadersCount").textContent = String(leadersCount);
-      document.getElementById("adminSeenQuestionsCount").textContent = String(getSeenSignaturesSet().size);
-      showToast("Admin panel ochildi!");
+      const allTableRowsHtml = rows
+        .map((r, idx) => {
+          const pctVal =
+            typeof r.pct === "number" && Number.isFinite(r.pct)
+              ? r.pct
+              : computeSafePercent(r.score, r.maxScore);
+          return `
+            <tr>
+              <td>${idx + 1}</td>
+              <td>${esc(r.schoolId)}-maktab</td>
+              <td>${esc(r.system || "")}</td>
+              <td>${esc(r.role || "")}</td>
+              <td>${esc(r.category || "")}</td>
+              <td>${esc(r.name || "")}</td>
+              <td>${esc(r.subject || "")}</td>
+              <td>${esc(r.score)}</td>
+              <td>${esc(r.maxScore)}</td>
+              <td>${pctVal}%</td>
+              <td>${esc(r.stage1 || "")}</td>
+              <td>${esc(r.stage2 || "")}</td>
+              <td>${esc(r.gaps || "")}</td>
+              <td>${esc(buildGapRecommendation(r))}</td>
+              <td>${esc(r.date || "")}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      const leaderTableRowsHtml = leaderRows
+        .map((r, idx) => {
+          const pctVal =
+            typeof r.pct === "number" && Number.isFinite(r.pct)
+              ? r.pct
+              : computeSafePercent(r.score, r.maxScore);
+          return `
+            <tr>
+              <td>${idx + 1}</td>
+              <td>${esc(r.schoolId)}-maktab</td>
+              <td>${esc(r.name || "")}</td>
+              <td>${esc(r.category || "")}</td>
+              <td>${esc(r.score)} / ${esc(r.maxScore)} (${pctVal}%)</td>
+              <td>${esc(r.gaps || "")}</td>
+              <td>${esc(buildGapRecommendation(r))}</td>
+              <td>${esc(r.date || "")}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      const htmlDoc = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:x="urn:schemas-microsoft-com:office:excel"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="utf-8" />
+          <style>
+            body { font-family: Arial, sans-serif; font-size: 11pt; }
+            h2 { color: #1e3a8a; margin-top: 20px; }
+            table { border-collapse: collapse; width: 100%; margin-bottom: 18px; }
+            th { background-color: #dbeafe; color: #0f172a; font-weight: bold; border: 1px solid #94a3b8; padding: 6px; text-align: left; }
+            td { border: 1px solid #cbd5e1; padding: 6px; vertical-align: top; }
+          </style>
+        </head>
+        <body>
+          <h1>Karmana Tumani Ta'lim Sifati Platformasi — Foydalanuvchilar, Testlar va Rahbarlar Tahlili (2026)</h1>
+          <p>Jami bajarilgan testlar: <strong>${rows.length}</strong> ta · Maktab rahbarlari testlari: <strong>${leaderRows.length}</strong> ta</p>
+
+          <h2>1. Barcha foydalanuvchilar natijalari, test tahlili, bo'shliqlar va tavsiyalar</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Maktab</th>
+                <th>Baholash tizimi</th>
+                <th>Rol</th>
+                <th>Sinf / Toifa</th>
+                <th>F.I.Sh</th>
+                <th>Fan / Yo'nalish</th>
+                <th>Ball</th>
+                <th>Maks ball</th>
+                <th>Foiz</th>
+                <th>1-bosqich</th>
+                <th>2-bosqich</th>
+                <th>Aniqlangan bo'shliqlar</th>
+                <th>Bo'shliqlarni to'ldirish tavsiyasi</th>
+                <th>Sana</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${allTableRowsHtml || `<tr><td colspan="15">Hali test natijalari saqlanmagan.</td></tr>`}
+            </tbody>
+          </table>
+
+          <h2>2. Maktab rahbarlari testlari tahlili va boshqaruv tavsiyalari (40 savol × 2.5 ball = 100.0 ball)</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Maktab</th>
+                <th>Rahbar F.I.Sh</th>
+                <th>Lavozim / Toifa</th>
+                <th>Natija (100.0 ball)</th>
+                <th>Aniqlangan yo'nalish/bo'shliqlar</th>
+                <th>AI boshqaruv va rivojlantirish tavsiyasi</th>
+                <th>Sana</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${leaderTableRowsHtml || `<tr><td colspan="8">Maktab rahbari testi hali bajarilmagan.</td></tr>`}
+            </tbody>
+          </table>
+        </body>
+        </html>
+      `;
+
+      const blob = new Blob(["\uFEFF" + htmlDoc], { type: "application/vnd.ms-excel;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "karmana_foydalanuvchilar_va_rahbarlar_tahlili_2026.xls";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(".XLS tahlil hisoboti yuklab olindi!");
     }
 
     function clearSeenQuestionSignatures() {
       localStorage.removeItem(STORAGE_KEYS.SEEN_SIGS);
       document.getElementById("adminSeenQuestionsCount").textContent = "0";
-      showToast("Takrorlanmas savollar bazasi tozalandi!");
+      showToast("Anti-takrorlanish tarixi tozalandi!");
     }
 
-    function escapeHtmlCell(val) {
-      return String(val ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function buildComprehensiveExcelWorkbookHtml(rows) {
-      const safeRows = Array.isArray(rows) ? rows : [];
-
-      const perUserMap = new Map();
-      safeRows.forEach(r => {
-        const key = `${r.schoolId || 1}__${r.role || "O'quvchi"}__${(r.name || "Foydalanuvchi").trim()}`;
-        if (!perUserMap.has(key)) {
-          perUserMap.set(key, {
-            schoolId: r.schoolId || 1,
-            system: r.system || getSchoolSystemLabel(r.schoolId || 1),
-            role: r.role || "O'quvchi",
-            name: r.name || "Foydalanuvchi",
-            subjects: new Set(),
-            testsCount: 0,
-            pctSum: 0,
-            maxPct: 0,
-            gapsList: []
-          });
-        }
-        const u = perUserMap.get(key);
-        u.testsCount += 1;
-        if (r.subject) u.subjects.add(r.subject);
-        const pctVal =
-          typeof r.pct === "number" && Number.isFinite(r.pct)
-            ? r.pct
-            : computeSafePercent(r.score, r.maxScore);
-        u.pctSum += pctVal;
-        if (pctVal > u.maxPct) u.maxPct = pctVal;
-        if (r.gaps && !r.gaps.includes("Jiddiy bo'shliq aniqlanmadi")) {
-          u.gapsList.push(r.gaps);
-        }
-      });
-
-      const perUserRowsHtml = Array.from(perUserMap.values())
-        .map((u, idx) => {
-          const avgPct = u.testsCount ? Math.round(u.pctSum / u.testsCount) : 0;
-          const levelStatus = avgPct >= 80 ? "Yuqori" : avgPct >= 60 ? "O'rta" : "Qo'llab-quvvatlash talab etadi";
-          const userGaps = Array.from(new Set(u.gapsList)).join(" | ") || "Bo'shliq kuzatilmadi";
-          return `
-            <tr>
-              <td>${idx + 1}</td>
-              <td>${escapeHtmlCell(u.schoolId)}-maktab</td>
-              <td>${escapeHtmlCell(u.system)}</td>
-              <td>${escapeHtmlCell(u.role)}</td>
-              <td>${escapeHtmlCell(u.name)}</td>
-              <td>${escapeHtmlCell(Array.from(u.subjects).join(", ") || "—")}</td>
-              <td>${u.testsCount}</td>
-              <td>${avgPct}%</td>
-              <td>${u.maxPct}%</td>
-              <td>${escapeHtmlCell(levelStatus)}</td>
-              <td>${escapeHtmlCell(userGaps)}</td>
-            </tr>`;
-        })
-        .join("");
-
-      const leaderRows = safeRows.filter(r => r.role === "Maktab rahbari");
-      const leaderHtml = leaderRows.length
-        ? leaderRows
-            .map((r, idx) => {
-              const pctVal =
-                typeof r.pct === "number" && Number.isFinite(r.pct)
-                  ? r.pct
-                  : computeSafePercent(r.score, r.maxScore);
-              const leaderConclusion =
-                pctVal >= 80
-                  ? "Boshqaruv va metodik tahlil kompetensiyasi yuqori; boshqa maktablarga namuna."
-                  : pctVal >= 60
-                  ? "Boshqaruv jarayonlarida ayrim yo'nalishlarni chuqurlashtirish maqsadga muvofiq."
-                  : "Boshqaruv diagnostikasi, monitoring va metodik qo'llab-quvvatlash bo'yicha tezkor seminar zarur.";
-              return `
-                <tr>
-                  <td>${idx + 1}</td>
-                  <td>${escapeHtmlCell(r.schoolId)}-maktab</td>
-                  <td>${escapeHtmlCell(r.system || getSchoolSystemLabel(r.schoolId))}</td>
-                  <td>${escapeHtmlCell(r.name)}</td>
-                  <td>${escapeHtmlCell(r.category || "Maktab rahbari")}</td>
-                  <td>${escapeHtmlCell(r.subject)}</td>
-                  <td>${escapeHtmlCell(r.score)} / ${escapeHtmlCell(r.maxScore)}</td>
-                  <td>${pctVal}%</td>
-                  <td>${escapeHtmlCell(r.gaps || "—")}</td>
-                  <td>${escapeHtmlCell(leaderConclusion)}</td>
-                  <td>${escapeHtmlCell(r.date || "")}</td>
-                </tr>`;
-            })
-            .join("")
-        : `<tr><td colspan="11">Hozircha "Maktab rahbari" roli bo'yicha yakunlangan test natijalari qayd etilmagan.</td></tr>`;
-
-      const allResultsHtml = safeRows.length
-        ? safeRows
-            .map((r, idx) => {
-              const pctVal =
-                typeof r.pct === "number" && Number.isFinite(r.pct)
-                  ? r.pct
-                  : computeSafePercent(r.score, r.maxScore);
-              return `
-                <tr>
-                  <td>${idx + 1}</td>
-                  <td>${escapeHtmlCell(r.schoolId)}-maktab</td>
-                  <td>${escapeHtmlCell(r.system || getSchoolSystemLabel(r.schoolId))}</td>
-                  <td>${escapeHtmlCell(r.role)}</td>
-                  <td>${escapeHtmlCell(r.category || "—")}</td>
-                  <td>${escapeHtmlCell(r.name)}</td>
-                  <td>${escapeHtmlCell(r.subject)}</td>
-                  <td>${escapeHtmlCell(r.score)}</td>
-                  <td>${escapeHtmlCell(r.maxScore)}</td>
-                  <td>${pctVal}%</td>
-                  <td>${escapeHtmlCell(r.stage1 || "—")}</td>
-                  <td>${escapeHtmlCell(r.stage2 || "—")}</td>
-                  <td>${escapeHtmlCell(r.gaps || "—")}</td>
-                  <td>${escapeHtmlCell(r.date || "")}</td>
-                </tr>`;
-            })
-            .join("")
-        : `<tr><td colspan="14">Hozircha saqlangan test natijalari mavjud emas.</td></tr>`;
-
-      const collectedGaps = [];
-      safeRows.forEach(r => {
-        if (r.gaps && !r.gaps.includes("Jiddiy bo'shliq aniqlanmadi")) {
-          collectedGaps.push(r.gaps);
-        }
-      });
-
-      const recommendationsRows = [
-        {
-          area: "1-bosqich (Fan mazmuni va nazariy asoslar)",
-          finding: collectedGaps.filter(g => g.includes("1-bosqich")).length > 0
-            ? `${collectedGaps.filter(g => g.includes("1-bosqich")).length} ta natijada 1-bosqich mavzularida bo'shliq qayd etildi.`
-            : "Mavzular bo'yicha formulalar, qoidalar va tushunchalarni muntazam mustahkamlash talab etiladi.",
-          action: "Har bir mavzu yakunida diagnostik xarita tuzish, xatolar ustida ishlash va qo'shimcha amaliy mashqlar to'plamini berish."
-        },
-        {
-          area: "2-bosqich (Pedagogik mahorat, boshqaruv va psixologik tayyorgarlik)",
-          finding: collectedGaps.filter(g => g.includes("2-bosqich")).length > 0
-            ? `${collectedGaps.filter(g => g.includes("2-bosqich")).length} ta natijada 2-bosqich (pedagogik/boshqaruv/psixologik) yo'nalishida bo'shliq aniqlandi.`
-            : "Dars tahlili, differensial yondashuv va o'quvchi/jamoa psixologik qo'llab-quvvatlashini kuchaytirish lozim.",
-          action: "Maktab rahbarlari va o'qituvchilar o'rtasida ochiq darslar, mentorlik (ustoz-shogird) va keys-tahlil mashg'ulotlarini yo'lga qo'yish."
-        },
-        {
-          area: "Murakkab va tahliliy masalalar / Diagramma va grafiklar",
-          finding: collectedGaps.filter(g => g.includes("Murakkab") || g.includes("O'rta")).length > 0
-            ? `${collectedGaps.filter(g => g.includes("Murakkab") || g.includes("O'rta")).length} ta natijada O'rta/Murakkab savollarda ko'rsatkich pastroq chiqdi.`
-            : "Tahliliy tafakkur va grafik/diagramma bilan ishlash ko'nikmalarini bosqichma-bosqich oshirish.",
-          action: "Finlyandiya baholash metodikasiga muvofiq savol shartidagi sonlar asosida chizmalar/jadvallar tahlilini o'rgatish va 30–60–90 kunlik reja asosida ishlash."
-        },
-        {
-          area: "Yangi (26 maktab) va An'anaviy (7 maktab) baholash tizimi",
-          finding: "33 maktab kesimida baholash mezonlarining bir xilligini ta'minlash va orqada qolayotgan maktablarga metodik yordam berish.",
-          action: "Reytingda past o'rindagi maktablar rahbarlari va fan o'qituvchilari bilan manzilli metodik uchrashuvlar o'tkazish."
-        }
-      ];
-
-      const recHtml = recommendationsRows
-        .map(
-          (item, idx) => `
-          <tr>
-            <td>${idx + 1}</td>
-            <td>${escapeHtmlCell(item.area)}</td>
-            <td>${escapeHtmlCell(item.finding)}</td>
-            <td>${escapeHtmlCell(item.action)}</td>
-          </tr>`
-        )
-        .join("");
-
-      return `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta charset="UTF-8" />
-          <style>
-            table { border-collapse: collapse; margin-bottom: 24px; font-family: Arial, sans-serif; font-size: 11pt; }
-            th, td { border: 1px solid #94A3B8; padding: 6px 8px; vertical-align: top; }
-            th { background-color: #1E3A8A; color: #FFFFFF; font-weight: bold; }
-            h2 { color: #0F172A; font-family: Arial, sans-serif; margin: 18px 0 8px 0; }
-          </style>
-        </head>
-        <body>
-          <h2>1. FOYDALANUVCHILAR NATIJALARI VA TEST TAHLILI</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th><th>Maktab</th><th>Baholash tizimi</th><th>Rol</th><th>Toifa/Sinf</th><th>F.I.Sh</th>
-                <th>Fan</th><th>Ball</th><th>Maksimal</th><th>Foiz</th><th>1-bosqich</th><th>2-bosqich</th><th>Aniqlangan bo'shliqlar</th><th>Sana</th>
-              </tr>
-            </thead>
-            <tbody>${allResultsHtml}</tbody>
-          </table>
-
-          <h2>2. RO'YXATDAN O'TGAN HAR BIR FOYDALANUVCHI BAJARGAN TESTLARI TAHLILI</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th><th>Maktab</th><th>Baholash tizimi</th><th>Rol</th><th>F.I.Sh</th><th>Fanlar</th>
-                <th>Bajarilgan testlar</th><th>O'rtacha %</th><th>Eng yuqori %</th><th>Holat</th><th>Bo'shliqlar xulosasi</th>
-              </tr>
-            </thead>
-            <tbody>${perUserRowsHtml || `<tr><td colspan="11">Ma'lumot yo'q</td></tr>`}</tbody>
-          </table>
-
-          <h2>3. MAKTAB RAHBARLARI TESTLARI TAHLILI</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th><th>Maktab</th><th>Baholash tizimi</th><th>Rahbar F.I.Sh</th><th>Lavozim/Toifa</th><th>Fan</th>
-                <th>Natija</th><th>Foiz</th><th>Aniqlangan bo'shliqlar</th><th>Rahbarlik tahlili va xulosa</th><th>Sana</th>
-              </tr>
-            </thead>
-            <tbody>${leaderHtml}</tbody>
-          </table>
-
-          <h2>4. ANIQLANGAN BO'SHLIQLAR VA ULARNI TO'LDIRISH YUZASIDAN TAVSIYALAR</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th><th>Yo'nalish</th><th>Aniqlangan bo'shliqlar</th><th>Bo'shliqlarni to'ldirish bo'yicha tavsiyalar</th>
-              </tr>
-            </thead>
-            <tbody>${recHtml}</tbody>
-          </table>
-        </body>
-        </html>
-      `;
-    }
-
-    function downloadResultsFile(ext) {
-      const rows = getStoredResults();
-      if (ext === "xls") {
-        const workbookHtml = buildComprehensiveExcelWorkbookHtml(rows);
-        const blob = new Blob(["\uFEFF" + workbookHtml], {
-          type: "application/vnd.ms-excel;charset=utf-8;"
-        });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "karmana_talim_sifati_tahlil_va_tavsiyalar.xls";
-        link.click();
-        URL.revokeObjectURL(url);
-        showToast("Kengaytirilgan .XLS tahlil hisoboti yuklab olindi!");
-        return;
-      }
-
-      const headers = [
-        "Maktab",
-        "Baholash toifasi",
-        "Rol",
-        "Toifa/Sinf",
-        "F.I.Sh",
-        "Fan",
-        "Ball",
-        "Maksimal",
-        "Foiz",
-        "1-bosqich",
-        "2-bosqich",
-        "Bo'shliqlar",
-        "Sana"
-      ];
-      const lines = [
-        headers.join(","),
-        ...rows.map(r => {
-          const pctVal =
-            typeof r.pct === "number" && Number.isFinite(r.pct)
-              ? r.pct
-              : computeSafePercent(r.score, r.maxScore);
-          return [
-            r.schoolId,
-            `"${r.system || getSchoolSystemLabel(r.schoolId)}"`,
-            `"${r.role}"`,
-            `"${r.category || ""}"`,
-            `"${r.name}"`,
-            `"${r.subject}"`,
-            r.score,
-            r.maxScore,
-            `${pctVal}%`,
-            `"${r.stage1 || ""}"`,
-            `"${r.stage2 || ""}"`,
-            `"${(r.gaps || "").replace(/"/g, '""')}"`,
-            r.date
-          ].join(",");
-        })
-      ];
-      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "karmana_talim_sifati_natijalar.csv";
-      link.click();
-      URL.revokeObjectURL(url);
-      showToast(".CSV hisobot yuklab olindi!");
-    }
-
-    window.addEventListener("DOMContentLoaded", () => {
+    (function initApp() {
       loadInitialPlatformState();
       populateDropdowns();
-      syncSchoolSelection();
       syncRoleSelection(false);
       updateZuhraHeader();
       renderSchoolsRanking();
       renderRegionalComparisonTable();
       renderContestTeams();
-      renderLanguageLabContent();
-      syncMainCardsVisibility();
-      updateBottomNavIndicator();
-      document.getElementById("zuhraMentorText").textContent = FINNISH_MENTOR_TIPS[state.tipIndex % FINNISH_MENTOR_TIPS.length];
-    });
+      setLabTab(state.labTab || "vocab");
+      goToStep(1);
+    })();
   </script>
 </body>
 </html>
