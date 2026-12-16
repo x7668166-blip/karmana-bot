@@ -70,6 +70,15 @@ SUBJECTS_LIST = [
     "Huquq", "Musiqa madaniyati", "Jismoniy tarbiya",
 ]
 
+# Asosiy oynada doimiy ko'rinib turadigan xorijiy yetakchi mamlakatlar ta'lim yutuqlari
+FOREIGN_EDUCATION_ACHIEVEMENTS = (
+    "🌍 <b>Xorijiy yetakchi mamlakatlar ta'lim tizimidagi yutuqlar:</b>\n"
+    "🇫🇮 <b>Finlyandiya:</b> O'qituvchilar kasbiga yuqori nufuz va magistratura talabi, o'quvchiga yo'naltirilgan formativ baholash hamda darslararo integratsiya.\n"
+    "🇸🇬 <b>Singapur:</b> Kuchli o'quv dasturlari, metodik markazlar orqali pedagoglarni uzluksiz tayyorlash va amaliy muammolarni yechishga urg'u.\n"
+    "🇪🇪 <b>Estoniya:</b> Raqamli ta'lim ekotizimi, elektron tahlil tizimlari va erta bosqichdan mantiqiy-raqamli ko'nikmalarni rivojlantirish.\n"
+    "🇯🇵 <b>Yaponiya va 🇰🇷 Janubiy Koreya:</b> Jamoaviy dars tahlili (<i>Lesson Study</i>), intizom, izchillik va STEM/fan olimpiadalariga tizimli tayyorgarlik."
+)
+
 MENTOR_TIPS = [
     "Finlyandiya tajribasida baholash jazolash emas, balki o'quvchi tafakkurini rivojlantirish vositasidir.",
     "Karmana tumani (26 ta yangi baholash maktabi) 1-chorak yakunida 76.1% ko'rsatkich bilan Navoiy viloyatida 7-o'rinda.",
@@ -213,6 +222,15 @@ def main_reply_keyboard() -> ReplyKeyboardMarkup:
     )
 
 
+def home_screen_text() -> str:
+    return (
+        "<b>Karmana Tumani Ta'lim Sifati Platformasi (2026)</b>\n"
+        "33 ta maktab · 1-chorak reytingi · Abituriyent (189.0) · Xorijiy til (100.0)\n\n"
+        f"{FOREIGN_EDUCATION_ACHIEVEMENTS}\n\n"
+        "👇 Kerakli bo'limni tanlang yoki <b>Web App</b> tugmasi orqali to'liq platformani oching:"
+    )
+
+
 def build_quiz_question(subject: str, q_num: int, total_q: int) -> dict:
     if subject == "Fizika":
         p_high = random.randint(220, 360)
@@ -330,7 +348,8 @@ async def send_quiz_question(message: Message, user_id: int) -> None:
             f"• <b>Yo'nalish:</b> {html.escape(session['subject'])}\n"
             f"• <b>To'g'ri javoblar:</b> {correct_cnt} / {total_cnt} ({pct_val}%)\n"
             f"• <b>Ball:</b> {score_val} / {max_pts}\n"
-            f"• <b>Tahlil:</b> {html.escape(gaps)}",
+            f"• <b>Tahlil:</b> {html.escape(gaps)}\n\n"
+            f"{FOREIGN_EDUCATION_ACHIEVEMENTS}",
             parse_mode="HTML",
             reply_markup=main_reply_keyboard(),
         )
@@ -346,26 +365,11 @@ async def send_quiz_question(message: Message, user_id: int) -> None:
 
 
 @dp.message(CommandStart())
+@dp.message(Command("sifati"))
 async def cmd_start(message: Message):
     init_db()
     await message.answer(
-        "<b>Karmana Tumani Ta'lim Sifati Platformasi (2026)</b>\n\n"
-        "33 ta maktab, 1-chorak reytingi, Abituriyent Kartasi (189.0 ball) va "
-        "Xorijiy til tanlovi (100.0 ball) bo'limlari tayyor.\n\n"
-        "To'liq interaktiv interfeysni ochish uchun pastdagi <b>Web App</b> tugmasini bosing "
-        "yoki menyu buyruqlaridan foydalaning.",
-        parse_mode="HTML",
-        reply_markup=main_reply_keyboard(),
-    )
-
-
-@dp.message(Command("sifati"))
-async def cmd_sifati(message: Message):
-    init_db()
-    await message.answer(
-        "<b>Karmana Tumani Ta'lim Sifati Web App</b>\n\n"
-        "Ilovani ochish uchun pastdagi tugmani bosing. Test yakunlangach natijalar botga yuboriladi "
-        "va bazaga saqlanadi.",
+        home_screen_text(),
         parse_mode="HTML",
         reply_markup=main_reply_keyboard(),
     )
@@ -375,11 +379,10 @@ async def cmd_sifati(message: Message):
 @dp.message(Command("reyting"))
 async def cmd_ranking(message: Message):
     schools = build_schools_ranking()
-    top_lines = []
-    for idx, s in enumerate(schools[:12], start=1):
-        top_lines.append(
-            f"{idx}. <b>{s['name']}</b> — <b>{s['score']:.1f}%</b> ({s['zone']}, {s['system']})"
-        )
+    top_lines = [
+        f"{idx}. <b>{s['name']}</b> — <b>{s['score']:.1f}%</b> ({s['zone']}, {s['system']})"
+        for idx, s in enumerate(schools[:12], start=1)
+    ]
     subj_lines = [
         f"• {html.escape(k)}: <b>{v:.1f}%</b>"
         for k, v in Q1_SUBJECT_AVERAGES.items()
@@ -389,7 +392,9 @@ async def cmd_ranking(message: Message):
         "Mezon: Yashil (≥80.0%) · Sariq (70.0–79.9%) · Qizil (&lt;70.0%)\n\n"
         + "\n".join(top_lines)
         + "\n\n<b>Fanlar kesimida o'rtacha:</b>\n"
-        + "\n".join(subj_lines),
+        + "\n".join(subj_lines)
+        + "\n\n"
+        + FOREIGN_EDUCATION_ACHIEVEMENTS,
         parse_mode="HTML",
     )
 
@@ -405,7 +410,9 @@ async def cmd_regional(message: Message):
         )
     await message.answer(
         "🗺 <b>Navoiy Viloyati — Tuman/Shaharlar Kesimida (1-chorak)</b>\n\n"
-        + "\n".join(lines),
+        + "\n".join(lines)
+        + "\n\n"
+        + FOREIGN_EDUCATION_ACHIEVEMENTS,
         parse_mode="HTML",
     )
 
@@ -436,7 +443,8 @@ async def cmd_abituriyent(message: Message):
     }
     await message.answer(
         "🎓 <b>Abituriyent Kartasi (189.0 ball)</b>\n"
-        "To'liq 90 savollik sinovni Web App'da yoki botda 5 savollik tezkor blok ko'rinishida ishlang:",
+        "To'liq 90 savollik sinovni Web App'da yoki botda 5 savollik tezkor blok ko'rinishida ishlang:\n\n"
+        + FOREIGN_EDUCATION_ACHIEVEMENTS,
         parse_mode="HTML",
     )
     await send_quiz_question(message, user.id)
@@ -462,7 +470,8 @@ async def cmd_xorijiy(message: Message):
     }
     await message.answer(
         "🌍 <b>Xorijiy Til Tanlovi (100.0 = 50.0 test + 50.0 indikator)</b>\n"
-        "1- va 2-jamoalar bellashuvi uchun ingliz tili mini-sinovi boshlandi:",
+        "1- va 2-jamoalar bellashuvi uchun ingliz tili mini-sinovi boshlandi:\n\n"
+        + FOREIGN_EDUCATION_ACHIEVEMENTS,
         parse_mode="HTML",
     )
     await send_quiz_question(message, user.id)
@@ -488,7 +497,8 @@ async def cmd_quick_test(message: Message):
         "username": user.username or "",
     }
     await message.answer(
-        f"📝 <b>Tezkor diagnostik test ({html.escape(subj)})</b>",
+        f"📝 <b>Tezkor diagnostik test ({html.escape(subj)})</b>\n\n"
+        + FOREIGN_EDUCATION_ACHIEVEMENTS,
         parse_mode="HTML",
     )
     await send_quiz_question(message, user.id)
@@ -498,7 +508,8 @@ async def cmd_quick_test(message: Message):
 async def cmd_mentor_tip(message: Message):
     tip = random.choice(MENTOR_TIPS)
     await message.answer(
-        f"💡 <b>Zuhra AI · Finlyandiya Pedagogik Mentori</b>\n\n{html.escape(tip)}",
+        f"💡 <b>Zuhra AI · Finlyandiya Pedagogik Mentori</b>\n\n{html.escape(tip)}\n\n"
+        + FOREIGN_EDUCATION_ACHIEVEMENTS,
         parse_mode="HTML",
     )
 
@@ -578,9 +589,10 @@ async def on_webapp_data(message: Message):
         f"• <b>Fan / Yo'nalish:</b> {subject_name}\n"
         f"• <b>Ball:</b> {score} / {max_score} ({pct}%)\n"
         f"• <b>To'g'ri javoblar:</b> {correct} / {total_q}\n"
-        f"• <b>Bo'shliqlar tahlili:</b> {gaps}"
+        f"• <b>Bo'shliqlar tahlili:</b> {gaps}\n\n"
+        f"{FOREIGN_EDUCATION_ACHIEVEMENTS}"
     )
-    await message.answer(text, parse_mode="HTML")
+    await message.answer(text, parse_mode="HTML", reply_markup=main_reply_keyboard())
 
 
 async def main() -> None:
@@ -594,4 +606,3 @@ async def main() -> None:
 
 if __name__ == "__main__":
     asyncio.run(main())
-
