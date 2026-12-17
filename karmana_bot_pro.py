@@ -7970,26 +7970,72 @@ async def handle_health(request: web.Request) -> web.Response:
 
 
 # === LIVE SERVER-SIDE TRANSLATION (6 LANGUAGES: uz/en/de/fr/ru/tr) ===
+import time as _time
+
 translation_cache: dict[tuple[str, str], str] = {}
-TRANSLATE_CACHE_MAX = 15000
+TRANSLATE_CACHE_MAX = 20000
+_google_cooldown_until: float = 0.0
+_BATCH_SEP = "\n[[[§]]]\n"
 
 
-async def translate_single_text(
+def _cache_put(target_lang: str, orig: str, translated: str) -> None:
+    if not translated or translated.strip().lower() == orig.strip().lower():
+        return
+    if len(translation_cache) >= TRANSLATE_CACHE_MAX:
+        for k in list(translation_cache.keys())[:3000]:
+            translation_cache.pop(k, None)
+    translation_cache[(target_lang, orig)] = translated.strip()
+
+
+async def _translate_chunk_via_providers(
     session: ClientSession,
-    text: str,
+    joined_text: str,
     target_lang: str,
-    sem: asyncio.Semaphore,
-) -> str:
-    clean = text.strip()
-    if not clean or target_lang == "uz" or target_lang not in I18N_BOT:
-        return text
-    key = (target_lang, clean)
-    if key in translation_cache:
-        return translation_cache[key]
-    if len(clean) < 2:
-        return text
-    async with sem:
-        # Provider 1: Google Translate (sl=uz for accurate short-word detection)
+) -> str | None:
+    global _google_cooldown_until
+
+    # Optional official Google Cloud Translation API (if GOOGLE_TRANSLATE_API_KEY env var is set)
+    api_key = os.environ.get("GOOGLE_TRANSLATE_API_KEY", "").strip()
+    if api_key:
+        try:
+            url = f"https://translation.googleapis.com/language/translate/v2?key={api_key}"
+            payload = {"q": joined_text, "source": "uz", "target": target_lang, "format": "text"}
+            async with session.post(url, json=payload, timeout=ClientTimeout(total=10)) as resp:
+                if resp.status == 200:
+                    data = await resp.json(content_type=None)
+                    tr_list = ((data or {}).get("data") or {}).get("translations") or []
+                    if tr_list and tr_list[0].get("translatedText"):
+                        return tr_list[0]["translatedText"]
+        except Exception as e:
+            logging.warning("Google Cloud Translate error for %s: %s", target_lang, e)
+
+    # Optional Gemini API translation (if GEMINI_API_KEY env var is set)
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        try:
+            lang_names = {"en": "English", "de": "German", "fr": "French", "ru": "Russian", "tr": "Turkish"}
+            t_name = lang_names.get(target_lang, target_lang)
+            g_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}"
+            prompt = (
+                f"Translate the following Uzbek segments into {t_name}. "
+                "Keep the exact separator '[[[§]]]' between segments, keep numbers, formulas, and symbols unchanged. "
+                "Return ONLY the translated text:\n\n" + joined_text
+            )
+            g_payload = {"contents": [{"parts": [{"text": prompt}]}]}
+            async with session.post(g_url, json=g_payload, timeout=ClientTimeout(total=15)) as resp:
+                if resp.status == 200:
+                    g_data = await resp.json(content_type=None)
+                    cands = (g_data or {}).get("candidates") or []
+                    if cands:
+                        parts = ((cands[0].get("content") or {}).get("parts")) or []
+                        if parts and parts[0].get("text"):
+                            return parts[0]["text"].strip()
+        except Exception as e:
+            logging.warning("Gemini Translate error for %s: %s", target_lang, e)
+
+    # Free Provider 1: Google Translate gtx (with 120s cooldown on HTTP 429)
+    now = _time.monotonic()
+    if now >= _google_cooldown_until:
         try:
             url = "https://translate.googleapis.com/translate_a/single"
             params = {
@@ -7997,43 +8043,39 @@ async def translate_single_text(
                 "sl": "uz",
                 "tl": target_lang,
                 "dt": "t",
-                "q": clean[:2500],
+                "q": joined_text,
             }
             async with session.get(url, params=params, timeout=ClientTimeout(total=8)) as resp:
                 if resp.status == 200:
                     data = await resp.json(content_type=None)
                     if isinstance(data, list) and data and isinstance(data[0], list):
-                        translated = "".join(
+                        return "".join(
                             part[0] for part in data[0] if isinstance(part, list) and part and part[0]
-                        ).strip()
-                        if translated and translated.lower() != clean.lower():
-                            if len(translation_cache) >= TRANSLATE_CACHE_MAX:
-                                for k in list(translation_cache.keys())[:2000]:
-                                    translation_cache.pop(k, None)
-                            translation_cache[key] = translated
-                            return translated
+                        )
+                elif resp.status == 429:
+                    _google_cooldown_until = now + 120.0
+                    logging.warning("Google Translate HTTP 429 for %s — pausing 120s and using fallback", target_lang)
                 else:
                     logging.warning("Google Translate HTTP %s for %s", resp.status, target_lang)
         except Exception as e:
             logging.warning("Google Translate error for %s: %s", target_lang, e)
 
-        # Provider 2 fallback: MyMemory API (free, no key needed)
-        try:
-            mm_url = "https://api.mymemory.translated.net/get"
-            mm_params = {"q": clean[:500], "langpair": f"uz|{target_lang}"}
-            async with session.get(mm_url, params=mm_params, timeout=ClientTimeout(total=8)) as resp:
-                if resp.status == 200:
-                    mm_data = await resp.json(content_type=None)
-                    translated = ((mm_data or {}).get("responseData") or {}).get("translatedText", "").strip()
-                    if translated and translated.lower() != clean.lower():
-                        if len(translation_cache) >= TRANSLATE_CACHE_MAX:
-                            for k in list(translation_cache.keys())[:2000]:
-                                translation_cache.pop(k, None)
-                        translation_cache[key] = translated
-                        return translated
-        except Exception as e:
-            logging.warning("MyMemory translate fallback error for %s: %s", target_lang, e)
-    return text
+    # Free Provider 2: MyMemory API (batched delimiter request)
+    try:
+        mm_url = "https://api.mymemory.translated.net/get"
+        mm_params = {"q": joined_text, "langpair": f"uz|{target_lang}"}
+        async with session.get(mm_url, params=mm_params, timeout=ClientTimeout(total=10)) as resp:
+            if resp.status == 200:
+                mm_data = await resp.json(content_type=None)
+                out = ((mm_data or {}).get("responseData") or {}).get("translatedText", "")
+                if out and "MYMEMORY WARNING" not in out.upper():
+                    return out
+            elif resp.status == 429:
+                logging.warning("MyMemory HTTP 429 for %s", target_lang)
+    except Exception as e:
+        logging.warning("MyMemory fallback error for %s: %s", target_lang, e)
+
+    return None
 
 
 async def handle_live_translate(request: web.Request) -> web.Response:
@@ -8049,13 +8091,61 @@ async def handle_live_translate(request: web.Request) -> web.Response:
     if target not in I18N_BOT or target == "uz" or not texts:
         return web.json_response({"ok": True, "target": target, "translations": [str(t) for t in texts]})
 
-    # Cap per request to protect server latency
     safe_texts = [str(t) for t in texts[:80]]
-    sem = asyncio.Semaphore(8)
+    results = list(safe_texts)
+    missing_indices: list[int] = []
+    missing_items: list[str] = []
+
+    for i, raw in enumerate(safe_texts):
+        clean = raw.strip()
+        if len(clean) < 2:
+            continue
+        cached = translation_cache.get((target, clean))
+        if cached:
+            results[i] = cached
+        else:
+            missing_indices.append(i)
+            missing_items.append(clean)
+
+    if not missing_items:
+        return web.json_response({"ok": True, "target": target, "translations": results})
+
+    # Pack uncached items into small chunks (max ~420 chars for MyMemory compatibility, 1 HTTP call per chunk!)
+    chunks: list[list[tuple[int, str]]] = []
+    cur_chunk: list[tuple[int, str]] = []
+    cur_len = 0
+    for idx, item in zip(missing_indices, missing_items):
+        add_len = len(item) + len(_BATCH_SEP)
+        if cur_chunk and cur_len + add_len > 420:
+            chunks.append(cur_chunk)
+            cur_chunk = []
+            cur_len = 0
+        cur_chunk.append((idx, item[:400]))
+        cur_len += add_len
+    if cur_chunk:
+        chunks.append(cur_chunk)
+
+    sem = asyncio.Semaphore(2)
     async with ClientSession() as session:
-        results = await asyncio.gather(
-            *(translate_single_text(session, t, target, sem) for t in safe_texts)
-        )
+        async def run_chunk(chunk: list[tuple[int, str]]) -> None:
+            async with sem:
+                joined = _BATCH_SEP.join(it for _, it in chunk)
+                tr_joined = await _translate_chunk_via_providers(session, joined, target)
+                if not tr_joined:
+                    return
+                parts = [p.strip() for p in tr_joined.split("[[[§]]]")]
+                if len(parts) == len(chunk):
+                    for (orig_idx, orig_text), tr_part in zip(chunk, parts):
+                        if tr_part:
+                            results[orig_idx] = tr_part
+                            _cache_put(target, orig_text, tr_part)
+                elif len(chunk) == 1:
+                    orig_idx, orig_text = chunk[0]
+                    results[orig_idx] = tr_joined.strip()
+                    _cache_put(target, orig_text, tr_joined.strip())
+
+        await asyncio.gather(*(run_chunk(c) for c in chunks))
+
     return web.json_response({"ok": True, "target": target, "translations": results})
 
 
