@@ -5,7 +5,7 @@ import logging
 import os
 from datetime import datetime
 from pathlib import Path
-from aiohttp import web
+from aiohttp import ClientSession, ClientTimeout, web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
@@ -6520,30 +6520,97 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     // UI text-node dictionary for buttons, headings, tabs, badges, labels
     const UI_EXACT_I18N = [
       ["Asosiy menyu", { en: "Main menu", de: "Hauptmenü", fr: "Menu principal", ru: "Главное меню", tr: "Ana menü" }],
+      ["⌂ Bosh menyu", { en: "⌂ Main menu", de: "⌂ Hauptmenü", fr: "⌂ Menu principal", ru: "⌂ Главное меню", tr: "⌂ Ana menü" }],
       ["Orqaga", { en: "Back", de: "Zurück", fr: "Retour", ru: "Назад", tr: "Geri" }],
+      ["← Orqaga", { en: "← Back", de: "← Zurück", fr: "← Retour", ru: "← Назад", tr: "← Geri" }],
+      ["← 1-Qadamga qaytish", { en: "← Back to Step 1", de: "← Zurück zu Schritt 1", fr: "← Retour à l'étape 1", ru: "← Назад к шагу 1", tr: "← 1. Adıma dön" }],
+      ["← Asosiy bo'limga qaytish", { en: "← Back to main section", de: "← Zurück zum Hauptbereich", fr: "← Retour à la section principale", ru: "← Назад в главный раздел", tr: "← Ana bölüme dön" }],
       ["Keyingi", { en: "Next", de: "Weiter", fr: "Suivant", ru: "Далее", tr: "İleri" }],
       ["Yopish", { en: "Close", de: "Schließen", fr: "Fermer", ru: "Закрыть", tr: "Kapat" }],
       ["Saqlash", { en: "Save", de: "Speichern", fr: "Enregistrer", ru: "Сохранить", tr: "Kaydet" }],
+      ["Tasdiqlash", { en: "Confirm", de: "Bestätigen", fr: "Confirmer", ru: "Подтвердить", tr: "Onayla" }],
       ["Yakunlash", { en: "Finish", de: "Beenden", fr: "Terminer", ru: "Завершить", tr: "Bitir" }],
       ["Testni yakunlash", { en: "Finish test", de: "Test beenden", fr: "Terminer le test", ru: "Завершить тест", tr: "Testi bitir" }],
       ["Testni boshlash", { en: "Start test", de: "Test starten", fr: "Commencer le test", ru: "Начать тест", tr: "Teste başla" }],
       ["Sinovni boshlash", { en: "Start exam", de: "Prüfung starten", fr: "Commencer l'examen", ru: "Начать экзамен", tr: "Sınava başla" }],
+      ["30 savollik testni boshlash →", { en: "Start 30-question test →", de: "30-Fragen-Test starten →", fr: "Démarrer le test (30 questions) →", ru: "Начать тест из 30 вопросов →", tr: "30 soruluk testi başlat →" }],
+      ["30 savollik test sinovi", { en: "30-question test", de: "30-Fragen-Test", fr: "Test de 30 questions", ru: "Тест из 30 вопросов", tr: "30 soruluk test sınavı" }],
+      ["1-QADAM · Bosh sahifa", { en: "STEP 1 · Home", de: "SCHRITT 1 · Start", fr: "ÉTAPE 1 · Accueil", ru: "ШАГ 1 · Главная", tr: "1. ADIM · Ana sayfa" }],
+      ["2-QADAM · Maktab va rol", { en: "STEP 2 · School & Role", de: "SCHRITT 2 · Schule & Rolle", fr: "ÉTAPE 2 · École & Rôle", ru: "ШАГ 2 · Школа и роль", tr: "2. ADIM · Okul ve rol" }],
+      ["3-QADAM · Test sinovi", { en: "STEP 3 · Test", de: "SCHRITT 3 · Test", fr: "ÉTAPE 3 · Test", ru: "ШАГ 3 · Тестирование", tr: "3. ADIM · Test sınavı" }],
+      ["4-QADAM · Natija va tahlil", { en: "STEP 4 · Results & Analysis", de: "SCHRITT 4 · Ergebnis & Analyse", fr: "ÉTAPE 4 · Résultats & Analyse", ru: "ШАГ 4 · Результат и анализ", tr: "4. ADIM · Sonuç ve analiz" }],
+      ["2-QADAM: Maktab va rolni tanlash →", { en: "STEP 2: Choose school & role →", de: "SCHRITT 2: Schule & Rolle wählen →", fr: "ÉTAPE 2 : Choisir l'école et le rôle →", ru: "ШАГ 2: Выбор школы и роли →", tr: "2. ADIM: Okul ve rol seç →" }],
+      ["2-QADAM · Maktab, rol va sozlamalar", { en: "STEP 2 · School, role & settings", de: "SCHRITT 2 · Schule, Rolle & Einstellungen", fr: "ÉTAPE 2 · École, rôle et paramètres", ru: "ШАГ 2 · Школа, роль и настройки", tr: "2. ADIM · Okul, rol ve ayarlar" }],
+      ["Ta'lim sifatini baholash va metodik qo'llab-quvvatlash platformasi", { en: "Education quality assessment and methodological support platform", de: "Plattform für Bildungsqualitätsbewertung und methodische Unterstützung", fr: "Plateforme d'évaluation de la qualité éducative et d'appui méthodologique", ru: "Платформа оценки качества образования и методической поддержки", tr: "Eğitim kalitesi değerlendirme ve metodolojik destek platformu" }],
+      ["Maktabni tanlang (1–33)", { en: "Select school (1–33)", de: "Schule wählen (1–33)", fr: "Choisir l'école (1–33)", ru: "Выберите школу (1–33)", tr: "Okul seçin (1–33)" }],
+      ["Foydalanuvchi roli", { en: "User role", de: "Benutzerrolle", fr: "Rôle de l'utilisateur", ru: "Роль пользователя", tr: "Kullanıcı rolü" }],
+      ["Fan", { en: "Subject", de: "Fach", fr: "Matière", ru: "Предмет", tr: "Ders" }],
+      ["F.I.Sh (ixtiyoriy)", { en: "Full name (optional)", de: "Vollständiger Name (optional)", fr: "Nom complet (optionnel)", ru: "Ф.И.О. (необязательно)", tr: "Ad Soyad (isteğe bağlı)" }],
+      ["Sinf", { en: "Grade", de: "Klasse", fr: "Classe", ru: "Класс", tr: "Sınıf" }],
+      ["Yoshi", { en: "Age", de: "Alter", fr: "Âge", ru: "Возраст", tr: "Yaş" }],
+      ["Yosh", { en: "Age", de: "Alter", fr: "Âge", ru: "Возраст", tr: "Yaş" }],
+      ["Malaka toifasi / Lavozim", { en: "Qualification / Position", de: "Qualifikation / Position", fr: "Qualification / Poste", ru: "Категория / Должность", tr: "Unvan / Pozisyon" }],
+      ["Pedagogik / rahbarlik staj (yil)", { en: "Teaching / leadership experience (years)", de: "Lehr- / Führungserfahrung (Jahre)", fr: "Expérience (années)", ru: "Педагогический / руководящий стаж (лет)", tr: "Deneyim süresi (yıl)" }],
+      ["Karmana Tumani Maktablari Reytingi (1-chorak natijalari · 100.0 ballik)", { en: "Karmana District School Rankings (Q1 · 100.0 pts)", de: "Schulranking Bezirk Karmana (Q1 · 100.0 Pkt)", fr: "Classement des écoles de Karmana (T1 · 100.0 pts)", ru: "Рейтинг школ Карманинского района (1-я четв. · 100.0 баллов)", tr: "Karmana İlçesi Okul Sıralaması (1. Çeyrek · 100.0 puan)" }],
+      ["Statistik ma'lumotlarni ko'rish", { en: "View statistics", de: "Statistiken ansehen", fr: "Voir les statistiques", ru: "Смотреть статистику", tr: "İstatistikleri görüntüle" }],
+      ["1-chorak fanlar kesimidagi reyting va ko‘rsatkichlar (2026–2027)", { en: "Q1 subject ratings and metrics (2026–2027)", de: "Q1-Fachbewertungen und Kennzahlen (2026–2027)", fr: "Classement par matière T1 (2026–2027)", ru: "Рейтинг и показатели по предметам за 1-ю четв. (2026–2027)", tr: "1. çeyrek ders bazında sıralama (2026–2027)" }],
+      ["Chet tili — Maktablar reytingi (O‘rtacha: 85.4%)", { en: "Foreign Language — School Rankings (Avg: 85.4%)", de: "Fremdsprache — Schulranking (Ø: 85.4%)", fr: "Langue étrangère — Classement (Moy.: 85.4%)", ru: "Иностранный язык — Рейтинг школ (Средн.: 85.4%)", tr: "Yabancı Dil — Okul Sıralaması (Ort: %85.4)" }],
+      ["Barchasi (33)", { en: "All (33)", de: "Alle (33)", fr: "Tous (33)", ru: "Все (33)", tr: "Tümü (33)" }],
       ["Barcha maktablar", { en: "All schools", de: "Alle Schulen", fr: "Toutes les écoles", ru: "Все школы", tr: "Tüm okullar" }],
+      ["Yashil (≥80%)", { en: "Green (≥80%)", de: "Grün (≥80%)", fr: "Vert (≥80%)", ru: "Зелёная (≥80%)", tr: "Yeşil (≥%80)" }],
+      ["Sariq (70–79.9%)", { en: "Yellow (70–79.9%)", de: "Gelb (70–79.9%)", fr: "Jaune (70–79.9%)", ru: "Жёлтая (70–79.9%)", tr: "Sarı (%70–79.9)" }],
+      ["Qizil (<70%)", { en: "Red (<70%)", de: "Rot (<70%)", fr: "Rouge (<70%)", ru: "Красная (<70%)", tr: "Kırmızı (<%70)" }],
+      ["Yangi (26)", { en: "New (26)", de: "Neu (26)", fr: "Nouveau (26)", ru: "Новая (26)", tr: "Yeni (26)" }],
+      ["An'anaviy (7)", { en: "Traditional (7)", de: "Traditionell (7)", fr: "Traditionnel (7)", ru: "Традиционная (7)", tr: "Geleneksel (7)" }],
+      ["O'rin", { en: "Rank", de: "Rang", fr: "Rang", ru: "Место", tr: "Sıra" }],
+      ["Maktab", { en: "School", de: "Schule", fr: "École", ru: "Школа", tr: "Okul" }],
+      ["Baholash tizimi", { en: "Assessment system", de: "Bewertungssystem", fr: "Système d'évaluation", ru: "Система оценки", tr: "Değerlendirme sistemi" }],
+      ["Holat (Rang)", { en: "Status (Tier)", de: "Status (Farbe)", fr: "Statut (Couleur)", ru: "Статус (Цвет)", tr: "Durum (Renk)" }],
+      ["1-chorak natijasi (100.0)", { en: "Q1 Result (100.0)", de: "Q1-Ergebnis (100.0)", fr: "Résultat T1 (100.0)", ru: "Результат 1-й четв. (100.0)", tr: "1. Çeyrek Sonucu (100.0)" }],
+      ["Ishtirokchilar", { en: "Participants", de: "Teilnehmer", fr: "Participants", ru: "Участники", tr: "Katılımcılar" }],
+      ["Yangi Baholashga O'tgan Maktablar — Viloyat Solishtirma Jadvali", { en: "New Assessment Schools — Regional Comparison Table", de: "Schulen mit neuer Bewertung — Regionsvergleich", fr: "Écoles nouvelle évaluation — Comparaison régionale", ru: "Школы с новой оценкой — Сравнение по области", tr: "Yeni Değerlendirme Okulları — Bölge Karşılaştırması" }],
+      ["Umumiy (%)", { en: "Overall (%)", de: "Gesamt (%)", fr: "Global (%)", ru: "Общий (%)", tr: "Genel (%)" }],
+      ["Ona tili", { en: "Mother tongue", de: "Muttersprache", fr: "Langue maternelle", ru: "Родной язык", tr: "Ana dil" }],
+      ["Matematika", { en: "Mathematics", de: "Mathematik", fr: "Mathématiques", ru: "Математика", tr: "Matematik" }],
+      ["Chet tili", { en: "Foreign language", de: "Fremdsprache", fr: "Langue étrangère", ru: "Иностранный язык", tr: "Yabancı dil" }],
+      ["Fizika", { en: "Physics", de: "Physik", fr: "Physique", ru: "Физика", tr: "Fizik" }],
+      ["Biologiya", { en: "Biology", de: "Biologie", fr: "Biologie", ru: "Биология", tr: "Biyoloji" }],
+      ["Kimyo", { en: "Chemistry", de: "Chemie", fr: "Chimie", ru: "Химия", tr: "Kimya" }],
+      ["Vil. o'rni", { en: "Reg. rank", de: "Reg.-Rang", fr: "Rang rég.", ru: "Место в обл.", tr: "Bölge sırası" }],
+      ["Tuman / shahar", { en: "District / City", de: "Bezirk / Stadt", fr: "District / Ville", ru: "Район / город", tr: "İlçe / Şehir" }],
+      ["Umumiy natija", { en: "Overall score", de: "Gesamtergebnis", fr: "Score global", ru: "Общий результат", tr: "Genel sonuç" }],
+      ["Abituriyent Kartasi — 3 majburiy fan + 2 Tanlov fan", { en: "Applicant Card — 3 Mandatory + 2 Elective Subjects", de: "Bewerberkarte — 3 Pflicht- + 2 Wahlfächer", fr: "Fiche Candidat — 3 Obligatoires + 2 Au choix", ru: "Карта абитуриента — 3 обязательных + 2 по выбору", tr: "Aday Kartı — 3 Zorunlu + 2 Seçmeli Ders" }],
+      ["O'zbekistondagi qaysi oliy ta'lim muassasasiga (OTM) kirish istagingiz bor?", { en: "Which university in Uzbekistan do you want to enter?", de: "An welcher Universität in Usbekistan möchten Sie studieren?", fr: "Quelle université en Ouzbékistan souhaitez-vous intégrer ?", ru: "В какой вуз Узбекистана вы хотите поступить?", tr: "Özbekistan'da hangi üniversiteye girmek istiyorsunuz?" }],
+      ["1-Majburiy fan", { en: "1st Mandatory Subject", de: "1. Pflichtfach", fr: "1re matière obligatoire", ru: "1-й обязательный предмет", tr: "1. Zorunlu ders" }],
+      ["2-Majburiy fan", { en: "2nd Mandatory Subject", de: "2. Pflichtfach", fr: "2e matière obligatoire", ru: "2-й обязательный предмет", tr: "2. Zorunlu ders" }],
+      ["3-Majburiy fan", { en: "3rd Mandatory Subject", de: "3. Pflichtfach", fr: "3e matière obligatoire", ru: "3-й обязательный предмет", tr: "3. Zorunlu ders" }],
+      ["1-Tanlov fan (30 savol × 3.1 ball)", { en: "1st Elective (30 q × 3.1 pts)", de: "1. Wahlfach (30 Fr. × 3.1 Pkt)", fr: "1re option (30 q × 3.1 pts)", ru: "1-й по выбору (30 вопр. × 3.1 б.)", tr: "1. Seçmeli (30 soru × 3.1 p.)" }],
+      ["2-Tanlov fan (30 savol × 2.1 ball)", { en: "2nd Elective (30 q × 2.1 pts)", de: "2. Wahlfach (30 Fr. × 2.1 Pkt)", fr: "2e option (30 q × 2.1 pts)", ru: "2-й по выбору (30 вопр. × 2.1 б.)", tr: "2. Seçmeli (30 soru × 2.1 p.)" }],
+      ["Fanlarni tasdiqlash va 90 savollik testni ochish", { en: "Confirm subjects & start 90-question test", de: "Fächer bestätigen & 90-Fragen-Test öffnen", fr: "Confirmer et ouvrir le test de 90 questions", ru: "Подтвердить предметы и открыть тест (90 вопр.)", tr: "Dersleri onayla ve 90 soruluk testi aç" }],
+      ["Xorijiy Til Tanlovi (5 a'zolik 1-jamoa va 2-jamoa)", { en: "Foreign Language Challenge (2 teams of 5)", de: "Fremdsprachen-Wettbewerb (2 Teams à 5)", fr: "Concours de langues (2 équipes de 5)", ru: "Конкурс иностранных языков (2 команды по 5)", tr: "Yabancı Dil Yarışması (5'er kişilik 2 takım)" }],
+      ["AI random jamoa tanlash", { en: "AI random team draw", de: "KI-Zufallsteams bilden", fr: "Tirage aléatoire IA", ru: "ИИ случайный выбор команд", tr: "YZ rastgele takım seç" }],
+      ["Test topshiruvchi jamoa:", { en: "Testing team:", de: "Testteam:", fr: "Équipe testée :", ru: "Тестируемая команда:", tr: "Test yapan takım:" }],
+      ["Jamoalarni tasdiqlash", { en: "Confirm teams", de: "Teams bestätigen", fr: "Confirmer les équipes", ru: "Подтвердить команды", tr: "Takımları onayla" }],
+      ["1-jamoa · Ingliz tili testi", { en: "Team 1 · English test", de: "Team 1 · Englischtest", fr: "Équipe 1 · Test d'anglais", ru: "Команда 1 · Тест по английскому", tr: "1. Takım · İngilizce testi" }],
+      ["Xorijiy Tillar Laboratoriyasi", { en: "Foreign Languages Lab", de: "Fremdsprachenlabor", fr: "Laboratoire de langues", ru: "Лаборатория иностранных языков", tr: "Yabancı Diller Laboratuvarı" }],
+      ["Lug'at sprinti", { en: "Vocabulary sprint", de: "Vokabel-Sprint", fr: "Sprint vocabulaire", ru: "Словарь-спринт", tr: "Kelime sprinti" }],
+      ["Savol-javob", { en: "Q&A", de: "Frage-Antwort", fr: "Questions-réponses", ru: "Вопрос-ответ", tr: "Soru-cevap" }],
+      ["Grammatika", { en: "Grammar", de: "Grammatik", fr: "Grammaire", ru: "Грамматика", tr: "Dilbilgisi" }],
+      ["Mini-o'yin", { en: "Mini-game", de: "Minispiel", fr: "Mini-jeu", ru: "Мини-игра", tr: "Mini oyun" }],
+      ["Admin boshqaruv oynasi", { en: "Admin Control Window", de: "Admin-Steuerung", fr: "Fenêtre Admin", ru: "Окно администратора", tr: "Yönetici Paneli" }],
+      ["Maxfiy PIN kodni kiriting", { en: "Enter secret PIN code", de: "Geheime PIN eingeben", fr: "Entrez le code PIN", ru: "Введите секретный PIN", tr: "Gizli PIN kodunu girin" }],
+      [".CSV yuklab olish", { en: "Download .CSV", de: ".CSV herunterladen", fr: "Télécharger .CSV", ru: "Скачать .CSV", tr: ".CSV İndir" }],
+      [".XLS Tahlil yuklab olish", { en: "Download .XLS Analysis", de: ".XLS-Analyse herunterladen", fr: "Télécharger .XLS Analyse", ru: "Скачать .XLS анализ", tr: ".XLS Analiz İndir" }],
+      ["Anti-takrorlanish tarixini yangilash", { en: "Reset anti-repetition history", de: "Verlauf zurücksetzen", fr: "Réinitialiser l'historique", ru: "Сбросить историю повторов", tr: "Tekrar geçmişini sıfırla" }],
       ["Yashil", { en: "Green", de: "Grün", fr: "Vert", ru: "Зелёная", tr: "Yeşil" }],
       ["Sariq", { en: "Yellow", de: "Gelb", fr: "Jaune", ru: "Жёлтая", tr: "Sarı" }],
       ["Qizil", { en: "Red", de: "Rot", fr: "Rouge", ru: "Красная", tr: "Kırmızı" }],
-      ["1-maktab · Yangi baholash", { en: "School #1 · New Assessment", de: "Schule Nr. 1 · Neue Bewertung", fr: "École n° 1 · Nouvelle évaluation", ru: "Школа № 1 · Новая оценка", tr: "Okul #1 · Yeni Değerlendirme" }],
       ["O'quvchi", { en: "Student", de: "Schüler", fr: "Élève", ru: "Ученик", tr: "Öğrenci" }],
       ["O'qituvchi", { en: "Teacher", de: "Lehrkraft", fr: "Enseignant", ru: "Учитель", tr: "Öğretmen" }],
       ["Maktab rahbari", { en: "School Leader", de: "Schulleitung", fr: "Direction d'école", ru: "Руководитель школы", tr: "Okul Müdürü" }],
       ["Tanlov fan", { en: "Elective Subject", de: "Wahlfach", fr: "Matière au choix", ru: "Предмет по выбору", tr: "Seçmeli Ders" }],
       ["Majburiy fan", { en: "Mandatory Subject", de: "Pflichtfach", fr: "Matière obligatoire", ru: "Обязательный предмет", tr: "Zorunlu Ders" }],
-      ["Maktab", { en: "School", de: "Schule", fr: "École", ru: "Школа", tr: "Okul" }],
       ["Rol", { en: "Role", de: "Rolle", fr: "Rôle", ru: "Роль", tr: "Rol" }],
-      ["Sinf", { en: "Grade", de: "Klasse", fr: "Classe", ru: "Класс", tr: "Sınıf" }],
-      ["Yosh", { en: "Age", de: "Alter", fr: "Âge", ru: "Возраст", tr: "Yaş" }],
-      ["Lug'at", { en: "Vocabulary", de: "Wortschatz", fr: "Vocabulaire", ru: "Словарь", tr: "Sözlük" }],
-      ["Grammatika", { en: "Grammar", de: "Grammatik", fr: "Grammaire", ru: "Грамматика", tr: "Dilbilgisi" }],
       ["Chiqish", { en: "Exit", de: "Beenden", fr: "Quitter", ru: "Выход", tr: "Çıkış" }],
       ["Yuklab olish", { en: "Download", de: "Herunterladen", fr: "Télécharger", ru: "Скачать", tr: "İndir" }],
       ["Admin paneli", { en: "Admin Panel", de: "Admin-Panel", fr: "Panneau Admin", ru: "Админ-панель", tr: "Yönetici Paneli" }]
@@ -6642,6 +6709,97 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       });
     }
 
+
+    // === FRONTEND LIVE TRANSLATION CLIENT (/api/translate + local cache) ===
+    const __liveTrCache = new Map();
+    let __liveTrTimer = null;
+
+    function shouldLiveTranslateText(str) {
+      const s = (str || "").trim();
+      if (s.length < 3) return false;
+      if (/^[\d\s.,:%+\-×÷=√²³°()\/[\]·•→←—]+$/.test(s)) return false;
+      if (!/[A-Za-z\u0400-\u04FF]/.test(s)) return false;
+      return true;
+    }
+
+    async function scheduleLiveDomTranslation(lang) {
+      if (!lang || lang === "uz") return;
+      if (__liveTrTimer) clearTimeout(__liveTrTimer);
+      __liveTrTimer = setTimeout(async () => {
+        if ((window.__platformLang || "uz") !== lang) return;
+        const nodesToTranslate = [];
+        const uniqueTexts = [];
+        const seen = new Set();
+
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            const p = node.parentElement;
+            if (!p) return NodeFilter.FILTER_REJECT;
+            const tag = p.tagName;
+            if (tag === "SCRIPT" || tag === "STYLE" || tag === "OPTION") return NodeFilter.FILTER_REJECT;
+            const orig = __origTextNodes.get(node) ?? node.nodeValue;
+            if (!shouldLiveTranslateText(orig)) return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        });
+
+        let node;
+        while ((node = walker.nextNode())) {
+          if (!__origTextNodes.has(node)) __origTextNodes.set(node, node.nodeValue);
+          const orig = __origTextNodes.get(node).trim();
+          const cacheKey = `${lang}::${orig}`;
+          if (__liveTrCache.has(cacheKey)) {
+            window.__translatingDom = true;
+            node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), __liveTrCache.get(cacheKey));
+            window.__translatingDom = false;
+            continue;
+          }
+          // Skip exact UI dictionary items already crisply translated
+          if (UI_EXACT_I18N.some(([k]) => k === orig)) continue;
+          nodesToTranslate.push({ node, orig });
+          if (!seen.has(orig)) {
+            seen.add(orig);
+            uniqueTexts.push(orig);
+          }
+        }
+
+        if (uniqueTexts.length === 0) return;
+        // Send in batches of 50 strings to /api/translate
+        for (let i = 0; i < uniqueTexts.length; i += 50) {
+          if ((window.__platformLang || "uz") !== lang) return;
+          const batch = uniqueTexts.slice(i, i + 50);
+          try {
+            const resp = await fetch("/api/translate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ target: lang, texts: batch })
+            });
+            if (!resp.ok) continue;
+            const data = await resp.json();
+            if (!data || !data.ok || !Array.isArray(data.translations)) continue;
+            if ((window.__platformLang || "uz") !== lang) return;
+            batch.forEach((origText, idx) => {
+              const trVal = data.translations[idx];
+              if (trVal) __liveTrCache.set(`${lang}::${origText}`, trVal);
+            });
+            window.__translatingDom = true;
+            nodesToTranslate.forEach(({ node: n, orig }) => {
+              const trVal = __liveTrCache.get(`${lang}::${orig}`);
+              if (trVal && n.parentElement) {
+                const raw = __origTextNodes.get(n) || orig;
+                const leading = raw.match(/^\s*/)[0] || "";
+                const trailing = raw.match(/\s*$/)[0] || "";
+                n.nodeValue = `${leading}${trVal}${trailing}`;
+              }
+            });
+            window.__translatingDom = false;
+          } catch (e) {
+            // Keep instant local translation if offline
+          }
+        }
+      }, 220);
+    }
+
     function applyPlatformLanguage(lang) {
       const safeLang = SUPPORTED_WEB_LANGS.includes(lang) ? lang : "uz";
       window.__platformLang = safeLang;
@@ -6653,7 +6811,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       document.title = t.title;
 
       // Run global reversible DOM translation first, then set crisp hero strings
-      try { translateVisibleUi(safeLang); } catch (e) {}
+      window.__translatingDom = true; try { translateVisibleUi(safeLang); } catch (e) {} window.__translatingDom = false;
 
       const h1 = document.querySelector("header h1");
       if (h1) h1.textContent = t.headerTitle;
@@ -6668,6 +6826,20 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       const tipBtn = document.querySelector('button[onclick="cycleZuhraTip()"]');
       if (tipBtn) tipBtn.textContent = t.tipBtn;
 
+      // Ensure dynamic DOM updates (tabs, tables, modals, tests) stay translated
+      if (!window.__langObserverInstalled && typeof MutationObserver !== "undefined") {
+        window.__langObserverInstalled = true;
+        window.__translatingDom = false;
+        const obs = new MutationObserver(() => {
+          if (window.__translatingDom) return;
+          if ((window.__platformLang || "uz") === "uz") return;
+          window.__translatingDom = true;
+          try { translateVisibleUi(window.__platformLang); } catch (e) {}
+          window.__translatingDom = false;
+          scheduleLiveDomTranslation(window.__platformLang);
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      }
       const cards = document.querySelectorAll("#mainSectionCardsGrid > button");
       if (cards[0]) {
         const sp = cards[0].querySelectorAll("span");
@@ -6695,6 +6867,9 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         if (h2) h2.textContent = t.card3Title;
         if (p) p.textContent = t.card3Desc;
         if (sp[1]) sp[1].textContent = t.card3Cta;
+      }
+      if (safeLang !== "uz") {
+        scheduleLiveDomTranslation(safeLang);
       }
     }
 
@@ -7109,10 +7284,15 @@ async def cmd_admin(message: Message) -> None:
         authenticated_admins.add(user_id)
 
     if not is_admin_user(user_id):
-        await message.answer(
-            "🔐 Admin paneliga kirish uchun PIN kod bilan yozing:\n<code>/admin PIN_KOD</code>",
-            parse_mode="HTML",
-        )
+        unauth_txt = {
+            "uz": "🔐 Admin paneliga kirish uchun PIN kod bilan yozing:\n<code>/admin PIN_KOD</code>",
+            "en": "🔐 To enter the Admin panel, send your PIN code:\n<code>/admin PIN_CODE</code>",
+            "de": "🔐 Für das Admin-Panel bitte mit PIN schreiben:\n<code>/admin PIN_CODE</code>",
+            "fr": "🔐 Pour ouvrir le panneau Admin, envoyez le code PIN :\n<code>/admin CODE_PIN</code>",
+            "ru": "🔐 Для входа в админ-панель введите PIN-код:\n<code>/admin PIN_КОД</code>",
+            "tr": "🔐 Yönetici paneline girmek için PIN kodunu yazın:\n<code>/admin PIN_KODU</code>",
+        }.get(get_user_lang(user_id), "🔐 <code>/admin PIN</code>")
+        await message.answer(unauth_txt, parse_mode="HTML")
         return
 
     leader_count = sum(1 for r in test_results if r.get("role") == "Maktab rahbari")
@@ -7134,18 +7314,22 @@ async def cmd_admin(message: Message) -> None:
 
 @router.callback_query(F.data == "admin_stats")
 async def cb_admin_stats(callback: CallbackQuery) -> None:
+    lang = get_user_lang(callback.from_user.id)
+    denied = {"uz": "Ruxsat yo'q!", "en": "Access denied!", "de": "Zugriff verweigert!", "fr": "Accès refusé !", "ru": "Доступ запрещён!", "tr": "Erişim reddedildi!"}.get(lang, "Access denied!")
     if not is_admin_user(callback.from_user.id):
-        await callback.answer("Ruxsat yo'q!", show_alert=True)
+        await callback.answer(denied, show_alert=True)
         return
     leader_count = sum(1 for r in test_results if r.get("role") == "Maktab rahbari")
+    stats_tpl = {
+        "uz": "📊 <b>Platforma statistikasi</b>\n• Ro'yxatdan o'tganlar: <b>{u}</b>\n• Jami testlar: <b>{r}</b>\n• Rahbarlar testlari: <b>{l}</b>",
+        "en": "📊 <b>Platform Statistics</b>\n• Registered users: <b>{u}</b>\n• Total tests: <b>{r}</b>\n• Leader tests: <b>{l}</b>",
+        "de": "📊 <b>Plattformstatistik</b>\n• Registrierte Nutzer: <b>{u}</b>\n• Tests gesamt: <b>{r}</b>\n• Schulleitungstests: <b>{l}</b>",
+        "fr": "📊 <b>Statistiques de la plateforme</b>\n• Utilisateurs inscrits : <b>{u}</b>\n• Tests totaux : <b>{r}</b>\n• Tests direction : <b>{l}</b>",
+        "ru": "📊 <b>Статистика платформы</b>\n• Зарегистрировано: <b>{u}</b>\n• Всего тестов: <b>{r}</b>\n• Тесты руководителей: <b>{l}</b>",
+        "tr": "📊 <b>Platform İstatistikleri</b>\n• Kayıtlı kullanıcılar: <b>{u}</b>\n• Toplam test: <b>{r}</b>\n• Müdür testleri: <b>{l}</b>",
+    }.get(lang, "📊 <b>Statistics</b>\n• Users: {u} | Tests: {r} | Leaders: {l}")
     if callback.message:
-        await callback.message.answer(
-            "📊 <b>Platforma statistikasi</b>\n"
-            f"• Botdan ro'yxatdan o'tganlar: <b>{len(registered_users)}</b> nafar\n"
-            f"• Jami bajarilgan testlar: <b>{len(test_results)}</b> ta\n"
-            f"• Maktab rahbarlari testlari: <b>{leader_count}</b> ta",
-            parse_mode="HTML",
-        )
+        await callback.message.answer(stats_tpl.format(u=len(registered_users), r=len(test_results), l=leader_count), parse_mode="HTML")
     await callback.answer()
 
 
@@ -7325,6 +7509,78 @@ async def handle_health(request: web.Request) -> web.Response:
     return web.Response(text="OK", status=200)
 
 
+
+# === LIVE SERVER-SIDE TRANSLATION (6 LANGUAGES: uz/en/de/fr/ru/tr) ===
+translation_cache: dict[tuple[str, str], str] = {}
+TRANSLATE_CACHE_MAX = 15000
+
+
+async def translate_single_text(
+    session: ClientSession,
+    text: str,
+    target_lang: str,
+    sem: asyncio.Semaphore,
+) -> str:
+    clean = text.strip()
+    if not clean or target_lang == "uz" or target_lang not in I18N_BOT:
+        return text
+    key = (target_lang, clean)
+    if key in translation_cache:
+        return translation_cache[key]
+    if len(clean) < 2:
+        return text
+    async with sem:
+        try:
+            url = "https://translate.googleapis.com/translate_a/single"
+            params = {
+                "client": "gtx",
+                "sl": "auto",
+                "tl": target_lang,
+                "dt": "t",
+                "q": clean[:2500],
+            }
+            async with session.get(url, params=params, timeout=ClientTimeout(total=8)) as resp:
+                if resp.status == 200:
+                    data = await resp.json(content_type=None)
+                    if isinstance(data, list) and data and isinstance(data[0], list):
+                        translated = "".join(
+                            part[0] for part in data[0] if isinstance(part, list) and part and part[0]
+                        ).strip()
+                        if translated:
+                            if len(translation_cache) >= TRANSLATE_CACHE_MAX:
+                                # Drop oldest ~2000 entries
+                                for k in list(translation_cache.keys())[:2000]:
+                                    translation_cache.pop(k, None)
+                            translation_cache[key] = translated
+                            return translated
+        except Exception as e:
+            logging.debug("Live translate fallback for %s: %s", target_lang, e)
+    return text
+
+
+async def handle_live_translate(request: web.Request) -> web.Response:
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
+    target = str(data.get("target", "uz")).strip().lower()
+    texts = data.get("texts", [])
+    if not isinstance(texts, list):
+        return web.json_response({"ok": False, "error": "texts must be a list"}, status=400)
+    if target not in I18N_BOT or target == "uz" or not texts:
+        return web.json_response({"ok": True, "target": target, "translations": [str(t) for t in texts]})
+
+    # Cap per request to protect server latency
+    safe_texts = [str(t) for t in texts[:80]]
+    sem = asyncio.Semaphore(8)
+    async with ClientSession() as session:
+        results = await asyncio.gather(
+            *(translate_single_text(session, t, target, sem) for t in safe_texts)
+        )
+    return web.json_response({"ok": True, "target": target, "translations": results})
+
+
 async def handle_save_result(request: web.Request) -> web.Response:
     try:
         data = await request.json()
@@ -7464,6 +7720,7 @@ async def start_web_server() -> web.AppRunner:
     app.router.add_get("/index.html", handle_index)
     app.router.add_get("/health", handle_health)
     app.router.add_post("/api/results", handle_save_result)
+    app.router.add_post("/api/translate", handle_live_translate)
     app.router.add_get("/api/questions/used", handle_get_used_questions)
     app.router.add_post("/api/questions/reserve", handle_reserve_questions)
     app.router.add_get("/api/admin/stats", handle_admin_stats)
