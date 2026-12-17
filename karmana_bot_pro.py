@@ -6664,9 +6664,9 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         subject: subjTr,
         difficulty: diffTr,
         tag: `[2026 BBA/DTM · ${subjTr} · ${diffTr}]`,
-        text: localizeTextByPhrases(q.text, lang),
-        options: Array.isArray(q.options) ? q.options.map(o => localizeTextByPhrases(o, lang)) : q.options,
-        explanation: localizeTextByPhrases(q.explanation, lang)
+        text: (__liveTrCache.get(`${lang}::${String(q.text || "").trim()}`) || q.text),
+        options: Array.isArray(q.options) ? q.options.map(o => __liveTrCache.get(`${lang}::${String(o || "").trim()}`) || o) : q.options,
+        explanation: (__liveTrCache.get(`${lang}::${String(q.explanation || "").trim()}`) || q.explanation)
       };
     }
 
@@ -6677,7 +6677,10 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           const p = node.parentElement;
           if (!p) return NodeFilter.FILTER_REJECT;
           const tag = p.tagName;
-          if (tag === "SCRIPT" || tag === "STYLE" || tag === "OPTION") return NodeFilter.FILTER_REJECT;
+          if (tag === "SCRIPT" || tag === "STYLE") return NodeFilter.FILTER_REJECT;
+          if (tag === "OPTION" && p.parentElement && p.parentElement.id === "platformLangSelect") {
+            return NodeFilter.FILTER_REJECT;
+          }
           if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
           return NodeFilter.FILTER_ACCEPT;
         }
@@ -6693,19 +6696,30 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           continue;
         }
         const trimmed = orig.trim();
-        let replaced = orig;
         const exact = UI_EXACT_I18N.find(([k]) => k === trimmed);
         if (exact && exact[1][safeLang]) {
-          replaced = orig.replace(trimmed, exact[1][safeLang]);
-        } else {
-          replaced = localizeTextByPhrases(orig, safeLang);
+          const leading = orig.match(/^\s*/)[0] || "";
+          const trailing = orig.match(/\s*$/)[0] || "";
+          node.nodeValue = `${leading}${exact[1][safeLang]}${trailing}`;
+        } else if (SUBJECT_I18N[trimmed] && SUBJECT_I18N[trimmed][safeLang]) {
+          const leading = orig.match(/^\s*/)[0] || "";
+          const trailing = orig.match(/\s*$/)[0] || "";
+          node.nodeValue = `${leading}${SUBJECT_I18N[trimmed][safeLang]}${trailing}`;
+        } else if (__liveTrCache.has(`${safeLang}::${trimmed}`)) {
+          const leading = orig.match(/^\s*/)[0] || "";
+          const trailing = orig.match(/\s*$/)[0] || "";
+          node.nodeValue = `${leading}${__liveTrCache.get(`${safeLang}::${trimmed}`)}${trailing}`;
         }
-        node.nodeValue = replaced;
+        // Leave unknown sentences pure Uzbek until /api/translate returns clean full translation
       }
       document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach(el => {
         if (!__origPlaceholders.has(el)) __origPlaceholders.set(el, el.getAttribute("placeholder") || "");
-        const origPh = __origPlaceholders.get(el);
-        el.setAttribute("placeholder", safeLang === "uz" ? origPh : localizeTextByPhrases(origPh, safeLang));
+        const origPh = __origPlaceholders.get(el).trim();
+        if (safeLang === "uz") {
+          el.setAttribute("placeholder", __origPlaceholders.get(el));
+        } else if (__liveTrCache.has(`${safeLang}::${origPh}`)) {
+          el.setAttribute("placeholder", __liveTrCache.get(`${safeLang}::${origPh}`));
+        }
       });
     }
 
@@ -6713,10 +6727,12 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     // === FRONTEND LIVE TRANSLATION CLIENT (/api/translate + local cache) ===
     const __liveTrCache = new Map();
     let __liveTrTimer = null;
+    let __liveTrInFlight = false;
+    let __liveTrPendingAgain = false;
 
     function shouldLiveTranslateText(str) {
       const s = (str || "").trim();
-      if (s.length < 3) return false;
+      if (s.length < 2) return false;
       if (/^[\d\s.,:%+\-×÷=√²³°()\/[\]·•→←—]+$/.test(s)) return false;
       if (!/[A-Za-z\u0400-\u04FF]/.test(s)) return false;
       return true;
@@ -6724,80 +6740,123 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
     async function scheduleLiveDomTranslation(lang) {
       if (!lang || lang === "uz") return;
+      if (__liveTrInFlight) {
+        __liveTrPendingAgain = true;
+        return;
+      }
       if (__liveTrTimer) clearTimeout(__liveTrTimer);
       __liveTrTimer = setTimeout(async () => {
         if ((window.__platformLang || "uz") !== lang) return;
-        const nodesToTranslate = [];
-        const uniqueTexts = [];
-        const seen = new Set();
+        __liveTrInFlight = true;
+        try {
+          const nodesToTranslate = [];
+          const placeholdersToTranslate = [];
+          const uniqueTexts = [];
+          const seen = new Set();
 
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-          acceptNode(node) {
-            const p = node.parentElement;
-            if (!p) return NodeFilter.FILTER_REJECT;
-            const tag = p.tagName;
-            if (tag === "SCRIPT" || tag === "STYLE" || tag === "OPTION") return NodeFilter.FILTER_REJECT;
-            const orig = __origTextNodes.get(node) ?? node.nodeValue;
-            if (!shouldLiveTranslateText(orig)) return NodeFilter.FILTER_REJECT;
-            return NodeFilter.FILTER_ACCEPT;
-          }
-        });
-
-        let node;
-        while ((node = walker.nextNode())) {
-          if (!__origTextNodes.has(node)) __origTextNodes.set(node, node.nodeValue);
-          const orig = __origTextNodes.get(node).trim();
-          const cacheKey = `${lang}::${orig}`;
-          if (__liveTrCache.has(cacheKey)) {
-            window.__translatingDom = true;
-            node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), __liveTrCache.get(cacheKey));
-            window.__translatingDom = false;
-            continue;
-          }
-          // Skip exact UI dictionary items already crisply translated
-          if (UI_EXACT_I18N.some(([k]) => k === orig)) continue;
-          nodesToTranslate.push({ node, orig });
-          if (!seen.has(orig)) {
-            seen.add(orig);
-            uniqueTexts.push(orig);
-          }
-        }
-
-        if (uniqueTexts.length === 0) return;
-        // Send in batches of 50 strings to /api/translate
-        for (let i = 0; i < uniqueTexts.length; i += 50) {
-          if ((window.__platformLang || "uz") !== lang) return;
-          const batch = uniqueTexts.slice(i, i + 50);
-          try {
-            const resp = await fetch("/api/translate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ target: lang, texts: batch })
-            });
-            if (!resp.ok) continue;
-            const data = await resp.json();
-            if (!data || !data.ok || !Array.isArray(data.translations)) continue;
-            if ((window.__platformLang || "uz") !== lang) return;
-            batch.forEach((origText, idx) => {
-              const trVal = data.translations[idx];
-              if (trVal) __liveTrCache.set(`${lang}::${origText}`, trVal);
-            });
-            window.__translatingDom = true;
-            nodesToTranslate.forEach(({ node: n, orig }) => {
-              const trVal = __liveTrCache.get(`${lang}::${orig}`);
-              if (trVal && n.parentElement) {
-                const raw = __origTextNodes.get(n) || orig;
-                const leading = raw.match(/^\s*/)[0] || "";
-                const trailing = raw.match(/\s*$/)[0] || "";
-                n.nodeValue = `${leading}${trVal}${trailing}`;
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+              const p = node.parentElement;
+              if (!p) return NodeFilter.FILTER_REJECT;
+              const tag = p.tagName;
+              if (tag === "SCRIPT" || tag === "STYLE") return NodeFilter.FILTER_REJECT;
+              if (tag === "OPTION" && p.parentElement && p.parentElement.id === "platformLangSelect") {
+                return NodeFilter.FILTER_REJECT;
               }
-            });
-            window.__translatingDom = false;
-          } catch (e) {
-            // Keep instant local translation if offline
+              const orig = __origTextNodes.get(node) ?? node.nodeValue;
+              if (!shouldLiveTranslateText(orig)) return NodeFilter.FILTER_REJECT;
+              return NodeFilter.FILTER_ACCEPT;
+            }
+          });
+
+          let node;
+          while ((node = walker.nextNode())) {
+            if (!__origTextNodes.has(node)) __origTextNodes.set(node, node.nodeValue);
+            const raw = __origTextNodes.get(node);
+            const orig = raw.trim();
+            if (UI_EXACT_I18N.some(([k]) => k === orig)) continue;
+            if (SUBJECT_I18N[orig] && SUBJECT_I18N[orig][lang]) continue;
+            const cacheKey = `${lang}::${orig}`;
+            if (__liveTrCache.has(cacheKey)) {
+              const leading = raw.match(/^\s*/)[0] || "";
+              const trailing = raw.match(/\s*$/)[0] || "";
+              const nextVal = `${leading}${__liveTrCache.get(cacheKey)}${trailing}`;
+              if (node.nodeValue !== nextVal) {
+                window.__translatingDom = true;
+                node.nodeValue = nextVal;
+                window.__translatingDom = false;
+              }
+              continue;
+            }
+            nodesToTranslate.push({ node, orig });
+            if (!seen.has(orig)) {
+              seen.add(orig);
+              uniqueTexts.push(orig);
+            }
+          }
+
+          document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach(el => {
+            if (!__origPlaceholders.has(el)) __origPlaceholders.set(el, el.getAttribute("placeholder") || "");
+            const origPh = __origPlaceholders.get(el).trim();
+            if (!shouldLiveTranslateText(origPh)) return;
+            const cacheKey = `${lang}::${origPh}`;
+            if (__liveTrCache.has(cacheKey)) {
+              el.setAttribute("placeholder", __liveTrCache.get(cacheKey));
+              return;
+            }
+            placeholdersToTranslate.push({ el, orig: origPh });
+            if (!seen.has(origPh)) {
+              seen.add(origPh);
+              uniqueTexts.push(origPh);
+            }
+          });
+
+          if (uniqueTexts.length === 0) return;
+
+          for (let i = 0; i < uniqueTexts.length; i += 40) {
+            if ((window.__platformLang || "uz") !== lang) return;
+            const batch = uniqueTexts.slice(i, i + 40);
+            try {
+              const resp = await fetch("/api/translate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ target: lang, texts: batch })
+              });
+              if (!resp.ok) continue;
+              const data = await resp.json();
+              if (!data || !data.ok || !Array.isArray(data.translations)) continue;
+              if ((window.__platformLang || "uz") !== lang) return;
+              batch.forEach((origText, idx) => {
+                const trVal = data.translations[idx];
+                if (trVal) __liveTrCache.set(`${lang}::${origText}`, trVal);
+              });
+              window.__translatingDom = true;
+              nodesToTranslate.forEach(({ node: n, orig }) => {
+                const trVal = __liveTrCache.get(`${lang}::${orig}`);
+                if (trVal && n.parentElement) {
+                  const raw = __origTextNodes.get(n) || orig;
+                  const leading = raw.match(/^\s*/)[0] || "";
+                  const trailing = raw.match(/\s*$/)[0] || "";
+                  n.nodeValue = `${leading}${trVal}${trailing}`;
+                }
+              });
+              placeholdersToTranslate.forEach(({ el, orig }) => {
+                const trVal = __liveTrCache.get(`${lang}::${orig}`);
+                if (trVal) el.setAttribute("placeholder", trVal);
+              });
+              window.__translatingDom = false;
+            } catch (e) {
+              // Ignore transient network errors
+            }
+          }
+        } finally {
+          __liveTrInFlight = false;
+          if (__liveTrPendingAgain) {
+            __liveTrPendingAgain = false;
+            scheduleLiveDomTranslation(window.__platformLang);
           }
         }
-      }, 220);
+      }, 120);
     }
 
     function applyPlatformLanguage(lang) {
@@ -7530,11 +7589,12 @@ async def translate_single_text(
     if len(clean) < 2:
         return text
     async with sem:
+        # Provider 1: Google Translate (sl=uz for accurate short-word detection)
         try:
             url = "https://translate.googleapis.com/translate_a/single"
             params = {
                 "client": "gtx",
-                "sl": "auto",
+                "sl": "uz",
                 "tl": target_lang,
                 "dt": "t",
                 "q": clean[:2500],
@@ -7546,15 +7606,33 @@ async def translate_single_text(
                         translated = "".join(
                             part[0] for part in data[0] if isinstance(part, list) and part and part[0]
                         ).strip()
-                        if translated:
+                        if translated and translated.lower() != clean.lower():
                             if len(translation_cache) >= TRANSLATE_CACHE_MAX:
-                                # Drop oldest ~2000 entries
                                 for k in list(translation_cache.keys())[:2000]:
                                     translation_cache.pop(k, None)
                             translation_cache[key] = translated
                             return translated
+                else:
+                    logging.warning("Google Translate HTTP %s for %s", resp.status, target_lang)
         except Exception as e:
-            logging.debug("Live translate fallback for %s: %s", target_lang, e)
+            logging.warning("Google Translate error for %s: %s", target_lang, e)
+
+        # Provider 2 fallback: MyMemory API (free, no key needed)
+        try:
+            mm_url = "https://api.mymemory.translated.net/get"
+            mm_params = {"q": clean[:500], "langpair": f"uz|{target_lang}"}
+            async with session.get(mm_url, params=mm_params, timeout=ClientTimeout(total=8)) as resp:
+                if resp.status == 200:
+                    mm_data = await resp.json(content_type=None)
+                    translated = ((mm_data or {}).get("responseData") or {}).get("translatedText", "").strip()
+                    if translated and translated.lower() != clean.lower():
+                        if len(translation_cache) >= TRANSLATE_CACHE_MAX:
+                            for k in list(translation_cache.keys())[:2000]:
+                                translation_cache.pop(k, None)
+                        translation_cache[key] = translated
+                        return translated
+        except Exception as e:
+            logging.warning("MyMemory translate fallback error for %s: %s", target_lang, e)
     return text
 
 
