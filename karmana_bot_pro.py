@@ -4,6 +4,9 @@ import os
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
     CallbackQuery,
     InlineKeyboardButton,
@@ -16,6 +19,16 @@ logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 APP_URL = os.environ.get("APP_URL", "https://karmana-bot-3.onrender.com").strip()
+
+# Ro'yxatdan o'tgan foydalanuvchilar
+registered_users: dict[int, dict] = {}
+
+
+class RegState(StatesGroup):
+    full_name = State()
+    school = State()
+    role = State()
+
 
 PLATFORM_HTML = r"""<!DOCTYPE html>
 <html lang="uz">
@@ -3858,6 +3871,33 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           chunks: ["study", "will", "you", "pass", "if", "hard"],
           correctSentence: "If you study hard you will pass"
         }
+      ],
+      fun: [
+        {
+          q: "\"Knowledge\" so'zining to'g'ri sinonimi qaysi?",
+          options: ["Wisdom / Learning", "Weather / River", "Kitchen / Garden"],
+          correctIndex: 0
+        },
+        {
+          q: "\"Fast\" so'zining antonimi (teskari ma'nosi) qaysi?",
+          options: ["Quick", "Slow", "Bright"],
+          correctIndex: 1
+        },
+        {
+          q: "\"I am very ___ to meet you\" — bo'sh joyga qaysi so'z mos keladi?",
+          options: ["table", "pencil", "pleased"],
+          correctIndex: 2
+        },
+        {
+          q: "\"Begin\" fe'lining sinonimi qaysi?",
+          options: ["Start", "Finish", "Close"],
+          correctIndex: 0
+        },
+        {
+          q: "Qaysi so'z \"kutubxona\" ma'nosini bildiradi?",
+          options: ["Bookstore", "Library", "Laboratory"],
+          correctIndex: 1
+        }
       ]
     };
 
@@ -3866,16 +3906,20 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       dialogueIdx: 0,
       grammarIdx: 0,
       grammarPicked: [],
-      funScore: 0
+      funIdx: 0,
+      funScore: 0,
+      funCorrectCount: 0,
+      funAnswered: false,
+      funPickedIdx: null,
+      funFinished: false
     };
 
-    function setLabTab(tab) {
-      state.labTab = tab;
+    function setLabTab(tabName) {
+      state.labTab = tabName;
       ["vocab", "dialogue", "grammar", "fun"].forEach(t => {
         const btn = document.getElementById(`labTab-${t}`);
-        if (!btn) return;
         btn.className =
-          t === tab
+          t === tabName
             ? "min-h-[42px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold bg-purple-700 text-white shadow-sm cursor-pointer"
             : "min-h-[42px] px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold bg-purple-50 text-purple-900 border border-purple-200 cursor-pointer";
       });
@@ -3890,17 +3934,17 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       if (tab === "vocab") {
         const item = LAB_BANK.vocab[labState.vocabIdx % LAB_BANK.vocab.length];
         box.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-purple-800 uppercase">Lug'at sprinti · So'z #${labState.vocabIdx + 1}</span>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-purple-800 uppercase">Lug'at sprinti #${(labState.vocabIdx % LAB_BANK.vocab.length) + 1}</span>
             <button type="button" onclick="labState.vocabIdx++; renderLanguageLab();" class="px-3.5 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-900 cursor-pointer">
               Keyingi so'z →
             </button>
           </div>
-          <div class="text-2xl font-black text-slate-900">${item.word}</div>
+          <div class="text-2xl font-black text-purple-950">${item.word}</div>
           <p class="text-xs sm:text-sm text-slate-600">Izoh: ${item.hint}</p>
-          <div class="flex flex-col sm:flex-row gap-2.5">
-            <input id="vocabGuessInput" type="text" placeholder="O'zbekcha ma'nosini yozing (masalan: ${item.ans})" class="flex-1 p-3 rounded-2xl border border-purple-300 bg-white text-sm font-semibold" />
-            <button type="button" onclick="checkVocabGuess('${item.ans}')" class="min-h-[46px] px-5 py-2.5 rounded-2xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
+          <div class="flex flex-wrap gap-2">
+            <input id="vocabGuessInput" type="text" placeholder="O'zbekcha tarjimasini yozing..." class="flex-1 min-w-[200px] p-3 rounded-2xl border border-purple-300 bg-white text-xs sm:text-sm font-semibold" />
+            <button type="button" onclick="checkVocabGuess('${item.ans}')" class="min-h-[44px] px-5 py-2 rounded-2xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
               Tekshirish
             </button>
           </div>
@@ -3908,74 +3952,148 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         `;
       } else if (tab === "dialogue") {
         const d = LAB_BANK.dialogue[labState.dialogueIdx % LAB_BANK.dialogue.length];
+        const choices = shuffleCopy([
+          { txt: d.good, ok: true, note: d.goodNote },
+          { txt: d.bad, ok: false, note: d.badNote }
+        ]);
         box.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-purple-800 uppercase">Suhbat simulyatori</span>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-purple-800 uppercase">Suhbatdosh savoli</span>
             <button type="button" onclick="labState.dialogueIdx++; renderLanguageLab();" class="px-3.5 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-900 cursor-pointer">
-              Keyingi savol →
+              Yangi dialog →
             </button>
           </div>
-          <div class="p-4 rounded-2xl bg-white border border-purple-200 font-bold text-slate-900 text-sm sm:text-base">
-            Mentor: "${d.partner}"
-          </div>
+          <p class="text-sm sm:text-base font-bold text-slate-900">"${d.partner}"</p>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <button type="button" onclick="showDialogueReply(true, '${d.goodNote.replace(/'/g, "\\'")}')" class="text-left p-4 rounded-2xl bg-white hover:bg-emerald-50 border border-purple-200 hover:border-emerald-400 text-xs sm:text-sm font-semibold cursor-pointer">
-              A) "${d.good}"
-            </button>
-            <button type="button" onclick="showDialogueReply(false, '${d.badNote.replace(/'/g, "\\'")}')" class="text-left p-4 rounded-2xl bg-white hover:bg-rose-50 border border-purple-200 hover:border-rose-400 text-xs sm:text-sm font-semibold cursor-pointer">
-              B) "${d.bad}"
-            </button>
+            ${choices
+              .map(
+                c => `
+              <button type="button" onclick="checkDialogueChoice(${c.ok}, '${c.note.replace(/'/g, "\\'")}')" class="min-h-[48px] text-left p-3.5 rounded-2xl bg-white hover:bg-purple-100 border border-purple-200 text-xs sm:text-sm font-semibold text-slate-800 cursor-pointer">
+                ${c.txt}
+              </button>
+            `
+              )
+              .join("")}
           </div>
-          <div id="dialogueReplyBox" class="text-xs sm:text-sm font-bold"></div>
+          <div id="dialogueFeedback" class="text-xs sm:text-sm font-bold"></div>
         `;
       } else if (tab === "grammar") {
         const g = LAB_BANK.grammar[labState.grammarIdx % LAB_BANK.grammar.length];
-        const built = labState.grammarPicked.join(" ");
         box.innerHTML = `
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-extrabold text-purple-800 uppercase">Grammatika konstruktori</span>
             <button type="button" onclick="labState.grammarIdx++; labState.grammarPicked=[]; renderLanguageLab();" class="px-3.5 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-900 cursor-pointer">
               Keyingi gap →
             </button>
           </div>
           <p class="text-xs sm:text-sm font-bold text-slate-800">${g.prompt}</p>
-          <div class="p-3.5 rounded-2xl bg-white border border-dashed border-purple-400 min-h-[50px] font-extrabold text-purple-950 text-sm">
-            ${built || "Quyidagi so'z tugmalarini bosing..."}
+          <div class="min-h-[48px] p-3.5 rounded-2xl bg-white border border-purple-300 font-bold text-purple-950 text-xs sm:text-sm">
+            ${labState.grammarPicked.join(" ") || "Quyidagi so'z tugmalarini bosing..."}
           </div>
           <div class="flex flex-wrap gap-2">
             ${g.chunks
               .map(
-                ch => `<button type="button" onclick="pickGrammarChunk('${ch}')" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-purple-100 border border-purple-300 text-xs sm:text-sm font-bold cursor-pointer">${ch}</button>`
+                ch => `
+              <button type="button" onclick="pickGrammarChunk('${ch}')" class="min-h-[40px] px-3.5 py-2 rounded-2xl bg-white hover:bg-purple-100 border border-purple-200 text-xs sm:text-sm font-bold text-purple-950 cursor-pointer">
+                ${ch}
+              </button>
+            `
               )
               .join("")}
           </div>
-          <div class="flex flex-wrap gap-2.5">
+          <div class="flex flex-wrap gap-2">
             <button type="button" onclick="checkGrammarSentence('${g.correctSentence}')" class="min-h-[44px] px-5 py-2 rounded-2xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
               Gapni tekshirish
             </button>
-            <button type="button" onclick="labState.grammarPicked=[]; renderLanguageLab();" class="min-h-[44px] px-4 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-bold cursor-pointer">
+            <button type="button" onclick="labState.grammarPicked=[]; renderLanguageLab();" class="min-h-[44px] px-4 py-2 rounded-2xl bg-slate-100 text-slate-800 text-xs sm:text-sm font-bold cursor-pointer">
               Tozalash
             </button>
           </div>
           <div id="grammarFeedback" class="text-xs sm:text-sm font-bold"></div>
         `;
       } else {
+        const funList = LAB_BANK.fun;
+        if (labState.funFinished) {
+          box.innerHTML = `
+            <div class="p-5 rounded-2xl bg-white border-2 border-purple-400 text-center space-y-3">
+              <div class="text-xs font-extrabold text-purple-700 uppercase">Mini-o'yin yakunlandi</div>
+              <div class="text-2xl font-black text-purple-950">${labState.funScore} ball</div>
+              <div class="text-sm font-bold text-slate-700">To'g'ri javoblar: ${labState.funCorrectCount} / ${funList.length}</div>
+              <button type="button" onclick="restartFunMini()" class="min-h-[44px] px-5 py-2 rounded-2xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
+                Qayta o'ynash
+              </button>
+            </div>
+          `;
+          return;
+        }
+
+        const item = funList[labState.funIdx];
+        const isLast = labState.funIdx === funList.length - 1;
+
         box.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-purple-800 uppercase">Zerikishga qarshi tezkor o'yin · Ball: ${labState.funScore}</span>
-            <button type="button" onclick="labState.funScore=0; renderLanguageLab();" class="px-3.5 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-900 cursor-pointer">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-purple-800 uppercase">
+              Savol ${labState.funIdx + 1} / ${funList.length} · Ball: ${labState.funScore}
+            </span>
+            <button type="button" onclick="restartFunMini()" class="px-3.5 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-900 cursor-pointer">
               Qayta boshlash
             </button>
           </div>
-          <p class="text-xs sm:text-sm font-bold text-slate-800">
-            "Knowledge" so'zining to'g'ri sinonimi qaysi?
-          </p>
+          <p class="text-sm sm:text-base font-bold text-slate-900">${item.q}</p>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <button type="button" onclick="playFunMini(true)" class="min-h-[46px] p-3 rounded-2xl bg-white hover:bg-emerald-50 border border-purple-200 font-bold text-xs sm:text-sm cursor-pointer">Wisdom / Learning</button>
-            <button type="button" onclick="playFunMini(false)" class="min-h-[46px] p-3 rounded-2xl bg-white hover:bg-rose-50 border border-purple-200 font-bold text-xs sm:text-sm cursor-pointer">Weather / River</button>
-            <button type="button" onclick="playFunMini(false)" class="min-h-[46px] p-3 rounded-2xl bg-white hover:bg-rose-50 border border-purple-200 font-bold text-xs sm:text-sm cursor-pointer">Kitchen / Garden</button>
+            ${item.options
+              .map((opt, idx) => {
+                let cls = "bg-white hover:bg-purple-100 border-purple-200 text-slate-800";
+                if (labState.funAnswered) {
+                  if (idx === item.correctIndex) {
+                    cls = "bg-emerald-100 border-emerald-500 text-emerald-950 font-extrabold";
+                  } else if (idx === labState.funPickedIdx) {
+                    cls = "bg-rose-100 border-rose-500 text-rose-950";
+                  } else {
+                    cls = "bg-slate-50 border-slate-200 text-slate-400";
+                  }
+                }
+                return `
+                  <button type="button"
+                    ${labState.funAnswered ? "disabled" : `onclick="playFunMini(${idx})"`}
+                    class="min-h-[46px] p-3 rounded-2xl border ${cls} font-bold text-xs sm:text-sm cursor-pointer disabled:cursor-default">
+                    ${opt}
+                  </button>
+                `;
+              })
+              .join("")}
           </div>
-          <div id="funFeedback" class="text-xs sm:text-sm font-bold"></div>
+          <div id="funFeedback" class="text-xs sm:text-sm font-bold ${
+            labState.funAnswered
+              ? labState.funPickedIdx === item.correctIndex
+                ? "text-emerald-700"
+                : "text-rose-700"
+              : ""
+          }">
+            ${
+              labState.funAnswered
+                ? labState.funPickedIdx === item.correctIndex
+                  ? "To'g'ri! +10 o'yin bali va +10 XP."
+                  : `Noto'g'ri. To'g'ri javob: "${item.options[item.correctIndex]}".`
+                : ""
+            }
+          </div>
+          ${
+            labState.funAnswered
+              ? `<div class="flex flex-wrap items-center gap-2.5 pt-2">
+                  ${
+                    !isLast
+                      ? `<button type="button" onclick="nextFunMiniQuestion()" class="min-h-[44px] px-5 py-2 rounded-2xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
+                          Keyingi savol →
+                        </button>`
+                      : ""
+                  }
+                  <button type="button" onclick="finishFunMini()" class="min-h-[44px] px-5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
+                    Yakunlash
+                  </button>
+                </div>`
+              : ""
+          }
         `;
       }
     }
@@ -3983,34 +4101,27 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     function checkVocabGuess(expected) {
       const val = (document.getElementById("vocabGuessInput").value || "").trim().toLowerCase();
       const fb = document.getElementById("vocabFeedback");
-      if (!val) {
-        fb.className = "text-xs sm:text-sm font-bold text-amber-700";
-        fb.textContent = "Avval tarjimani kiriting.";
-        return;
-      }
-      if (val.includes(expected.toLowerCase()) || expected.toLowerCase().includes(val)) {
+      if (val.includes(expected.toLowerCase())) {
+        fb.className = "text-xs sm:text-sm font-bold text-emerald-700";
+        fb.textContent = `To'g'ri! "${expected}" — +10 XP qo'shildi.`;
         state.xp += 10;
         updateZuhraHeader();
         savePlatformState();
-        fb.className = "text-xs sm:text-sm font-bold text-emerald-700";
-        fb.textContent = `Barakalla! "${expected}" — to'g'ri topildi. (+10 XP)`;
       } else {
         fb.className = "text-xs sm:text-sm font-bold text-rose-700";
-        fb.textContent = `Yaqin keldi, lekin to'g'ri javob: "${expected}".`;
+        fb.textContent = `Qayta urinib ko'ring. To'g'ri ma'no: "${expected}".`;
       }
     }
 
-    function showDialogueReply(isGood, note) {
-      const el = document.getElementById("dialogueReplyBox");
-      if (isGood) {
+    function checkDialogueChoice(ok, note) {
+      const fb = document.getElementById("dialogueFeedback");
+      fb.className = ok ? "text-xs sm:text-sm font-bold text-emerald-700" : "text-xs sm:text-sm font-bold text-amber-800";
+      fb.textContent = note;
+      if (ok) {
         state.xp += 15;
         updateZuhraHeader();
         savePlatformState();
-        el.className = "text-xs sm:text-sm font-bold text-emerald-700";
-      } else {
-        el.className = "text-xs sm:text-sm font-bold text-amber-800";
       }
-      el.textContent = note;
     }
 
     function pickGrammarChunk(ch) {
@@ -4019,33 +4130,59 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     }
 
     function checkGrammarSentence(target) {
-      const current = labState.grammarPicked.join(" ").trim();
+      const built = labState.grammarPicked.join(" ");
       const fb = document.getElementById("grammarFeedback");
-      if (current.toLowerCase() === target.toLowerCase()) {
+      if (built === target) {
+        fb.className = "text-xs sm:text-sm font-bold text-emerald-700";
+        fb.textContent = `Ajoyib! To'g'ri gap: "${target}". (+15 XP)`;
         state.xp += 15;
         updateZuhraHeader();
         savePlatformState();
-        fb.className = "text-xs sm:text-sm font-bold text-emerald-700";
-        fb.textContent = `Zo'r! To'g'ri gap tuzildi: "${target}". (+15 XP)`;
       } else {
         fb.className = "text-xs sm:text-sm font-bold text-rose-700";
-        fb.textContent = `Qayta urinib ko'ring. Namuna: "${target}".`;
+        fb.textContent = `Hozircha: "${built}". To'g'ri tartib: "${target}".`;
       }
     }
 
-    function playFunMini(ok) {
-      const fb = document.getElementById("funFeedback");
-      if (ok) {
+    function playFunMini(pickedIdx) {
+      if (labState.funAnswered || labState.funFinished) return;
+      const item = LAB_BANK.fun[labState.funIdx];
+      labState.funAnswered = true;
+      labState.funPickedIdx = pickedIdx;
+
+      if (pickedIdx === item.correctIndex) {
         labState.funScore += 10;
+        labState.funCorrectCount += 1;
         state.xp += 10;
         updateZuhraHeader();
         savePlatformState();
-        fb.className = "text-xs sm:text-sm font-bold text-emerald-700";
-        fb.textContent = `To'g'ri! +10 o'yin bali va +10 XP (Jami o'yin bali: ${labState.funScore}).`;
-      } else {
-        fb.className = "text-xs sm:text-sm font-bold text-rose-700";
-        fb.textContent = "Boshqa variantni sinab ko'ring!";
       }
+      renderLanguageLab();
+    }
+
+    function nextFunMiniQuestion() {
+      if (labState.funIdx < LAB_BANK.fun.length - 1) {
+        labState.funIdx += 1;
+        labState.funAnswered = false;
+        labState.funPickedIdx = null;
+        renderLanguageLab();
+      }
+    }
+
+    function finishFunMini() {
+      labState.funFinished = true;
+      renderLanguageLab();
+      showToast(`Mini-o'yin yakunlandi: ${labState.funScore} ball`);
+    }
+
+    function restartFunMini() {
+      labState.funIdx = 0;
+      labState.funScore = 0;
+      labState.funCorrectCount = 0;
+      labState.funAnswered = false;
+      labState.funPickedIdx = null;
+      labState.funFinished = false;
+      renderLanguageLab();
     }
 
     function getStoredResults() {
@@ -4058,22 +4195,20 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
     function appendResultRecord(rec) {
       const list = getStoredResults();
-      list.push(rec);
-      try {
-        localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(list));
-      } catch (err) {}
+      list.unshift(rec);
+      localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(list.slice(0, 300)));
     }
 
     function openAdminModal() {
       if (!isMainHomeActive()) {
-        showToast("Admin oynasi faqat 1-QADAM · Bosh sahifada ochiladi.");
+        showToast("Admin oynasi faqat Bosh sahifada ochiladi.");
         return;
       }
       document.getElementById("adminModalOverlay").classList.remove("hidden");
       document.getElementById("adminAuthBox").classList.remove("hidden");
       document.getElementById("adminExportBox").classList.add("hidden");
       document.getElementById("adminPinField").value = "";
-      setTimeout(() => document.getElementById("adminPinField").focus(), 50);
+      document.getElementById("adminPinField").focus();
     }
 
     function closeAdminModal() {
@@ -4081,15 +4216,15 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     }
 
     function unlockAdminPanel() {
-      const entered = document.getElementById("adminPinField").value.trim();
-      if (entered !== ADMIN_PIN) {
+      const pin = document.getElementById("adminPinField").value.trim();
+      if (pin !== ADMIN_PIN) {
         showToast("PIN kod noto'g'ri!");
         return;
       }
-      const allRecs = getStoredResults();
-      const leaderRecs = allRecs.filter(r => r.role === "Maktab rahbari");
-      document.getElementById("adminTotalResults").textContent = allRecs.length;
-      document.getElementById("adminLeadersCount").textContent = leaderRecs.length;
+      const list = getStoredResults();
+      const leaderCount = list.filter(r => r.role === "Maktab rahbari").length;
+      document.getElementById("adminTotalResults").textContent = list.length;
+      document.getElementById("adminLeadersCount").textContent = leaderCount;
       document.getElementById("adminSeenQuestionsCount").textContent = getSeenSignaturesSet().size;
       document.getElementById("adminAuthBox").classList.add("hidden");
       document.getElementById("adminExportBox").classList.remove("hidden");
@@ -4098,170 +4233,145 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     function clearSeenQuestionSignatures() {
       localStorage.removeItem(STORAGE_KEYS.SEEN_SIGS);
       document.getElementById("adminSeenQuestionsCount").textContent = "0";
-      showToast("Anti-takrorlanish tarixi tozalandi.");
+      showToast("Anti-takrorlanish tarixi tozalandi!");
     }
 
-    function escapeHtmlCell(val) {
-      return String(val ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
+    function downloadResultsFile(ext) {
+      const rows = getStoredResults();
+      if (!rows.length) {
+        showToast("Eksport qilish uchun hali saqlangan test natijalari yo'q!");
+        return;
+      }
 
-    function buildComprehensiveXlsHtml(records) {
-      const totalCount = records.length;
-      const avgPct = totalCount
-        ? (
-            records.reduce((acc, r) => {
-              const p =
-                typeof r.pct === "number" && Number.isFinite(r.pct)
-                  ? r.pct
-                  : computeSafePercent(r.score, r.maxScore);
-              return acc + p;
-            }, 0) / totalCount
-          ).toFixed(1)
+      if (ext === "csv") {
+        const headers = [
+          "Sana", "Maktab", "Baholash tizimi", "Rol", "Sinf / Toifa", "F.I.Sh",
+          "Fan / Yo'nalish", "Ball", "Maksimal ball", "To'g'ri javoblar", "Jami savol",
+          "Foiz (%)", "1-bosqich", "2-bosqich", "Aniqlangan bo'shliqlar"
+        ];
+        const csvLines = [
+          headers.join(";"),
+          ...rows.map(r =>
+            [
+              r.date,
+              `${r.schoolId}-maktab`,
+              r.system,
+              r.role,
+              r.category,
+              r.name,
+              r.subject,
+              r.score,
+              r.maxScore,
+              r.correct,
+              r.totalQ,
+              r.pct,
+              r.stage1,
+              r.stage2,
+              r.gaps || ""
+            ]
+              .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`)
+              .join(";")
+          )
+        ];
+        const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `karmana_platforma_natijalar_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast(".CSV fayl yuklab olindi!");
+        return;
+      }
+
+      const leaderRows = rows.filter(r => r.role === "Maktab rahbari");
+      const avgPct = Math.round(rows.reduce((acc, r) => acc + Number(r.pct || 0), 0) / rows.length);
+      const leaderAvgScore = leaderRows.length
+        ? (leaderRows.reduce((acc, r) => acc + Number(r.score || 0), 0) / leaderRows.length).toFixed(1)
         : "0.0";
 
-      const leaderRecords = records.filter(r => r.role === "Maktab rahbari");
-      const teacherRecords = records.filter(r => r.role === "O'qituvchi");
-      const studentRecords = records.filter(r => r.role === "O'quvchi" || r.role === "Abituriyent");
+      const escapeHtml = val =>
+        String(val ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
 
-      const gapsMap = {};
-      records.forEach(r => {
-        const gText = (r.gaps || "Ma'lumot kiritilmagan").trim();
-        if (!gapsMap[gText]) {
-          gapsMap[gText] = { count: 0, schools: new Set(), roles: new Set(), sampleRec: r };
-        }
-        gapsMap[gText].count++;
-        gapsMap[gText].schools.add(`${r.schoolId}-maktab`);
-        gapsMap[gText].roles.add(r.role);
-      });
-
-      const gapRowsHtml = Object.entries(gapsMap)
-        .sort((a, b) => b[1].count - a[1].count)
-        .map(([gapDesc, info]) => {
-          const isLeaderGap = info.roles.has("Maktab rahbari");
-          const isTeacherGap = info.roles.has("O'qituvchi");
-          const remedy = isLeaderGap
-            ? "Rahbarlik bo'yicha metodik tahlil, o'qituvchi/o'quvchi/xodimlar bilan aniq reja va kundalik nazorat ro'yxatlarini (checklist) joriy etish; 30-60-90 kunlik boshqaruv tavsiyalarini amaliyotga kiritish."
-            : isTeacherGap
-            ? "1-bosqich (fan va kasb standarti) hamda 2-bosqich (pedagogik mahorat va psixologik tayyorgarlik) bo'yicha keys-mashqlar va o'zaro dars tahlillarini kuchaytirish."
-            : "Mavzular kesimida diagnostik qayta ishlash, grafik/sxemali masalalarni bosqichma-bosqich yechish va Finlyandiya refleksiya usulida xatolar ustida ishlash.";
-
-          return `
-            <tr>
-              <td>${escapeHtmlCell(gapDesc)}</td>
-              <td>${info.count}</td>
-              <td>${escapeHtmlCell(Array.from(info.schools).join(", "))}</td>
-              <td>${escapeHtmlCell(Array.from(info.roles).join(", "))}</td>
-              <td>${escapeHtmlCell(remedy)}</td>
-            </tr>
-          `;
-        })
+      const allTableRowsHtml = rows
+        .map(
+          (r, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${escapeHtml(r.date)}</td>
+            <td>${escapeHtml(r.schoolId)}-maktab</td>
+            <td>${escapeHtml(r.system)}</td>
+            <td>${escapeHtml(r.role)}</td>
+            <td>${escapeHtml(r.category)}</td>
+            <td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.subject)}</td>
+            <td>${escapeHtml(r.score)}</td>
+            <td>${escapeHtml(r.maxScore)}</td>
+            <td>${escapeHtml(r.correct)} / ${escapeHtml(r.totalQ)}</td>
+            <td>${escapeHtml(r.pct)}%</td>
+            <td>${escapeHtml(r.stage1)}</td>
+            <td>${escapeHtml(r.stage2)}</td>
+            <td>${escapeHtml(r.gaps || "—")}</td>
+          </tr>
+        `
+        )
         .join("");
 
-      const allRecordsRowsHtml = records
-        .map((r, idx) => {
-          const pctVal =
-            typeof r.pct === "number" && Number.isFinite(r.pct)
-              ? r.pct
-              : computeSafePercent(r.score, r.maxScore);
-          const analysisNote =
-            r.role === "Maktab rahbari"
-              ? `${pctVal >= 85 ? "Strategik rahbarlik darajasi" : pctVal >= 65 ? "Barqaror operativ rahbarlik" : "Metodik va boshqaruv ko'magi zarur"} · ${r.stage1 || ""} · ${r.stage2 || ""}`
-              : `${pctVal >= 80 ? "Yuqori o'zlashtirish" : pctVal >= 60 ? "O'rta daraja — mustahkamlash lozim" : "Past ko'rsatkich — manzilli yordam zarur"}`;
-
-          return `
+      const leaderTableRowsHtml = leaderRows.length
+        ? leaderRows
+            .map(
+              (r, i) => `
             <tr>
-              <td>${idx + 1}</td>
-              <td>${escapeHtmlCell(r.date)}</td>
-              <td>${escapeHtmlCell(r.schoolId)}-maktab</td>
-              <td>${escapeHtmlCell(r.system)}</td>
-              <td>${escapeHtmlCell(r.role)}</td>
-              <td>${escapeHtmlCell(r.category || "-")}</td>
-              <td>${escapeHtmlCell(r.name)}</td>
-              <td>${escapeHtmlCell(r.subject)}</td>
-              <td>${escapeHtmlCell(r.score)}</td>
-              <td>${escapeHtmlCell(r.maxScore)}</td>
-              <td>${pctVal}%</td>
-              <td>${escapeHtmlCell(r.stage1 || "-")}</td>
-              <td>${escapeHtmlCell(r.stage2 || "-")}</td>
-              <td>${escapeHtmlCell(analysisNote)}</td>
-              <td>${escapeHtmlCell(r.gaps || "-")}</td>
+              <td>${i + 1}</td>
+              <td>${escapeHtml(r.date)}</td>
+              <td>${escapeHtml(r.schoolId)}-maktab</td>
+              <td>${escapeHtml(r.name)}</td>
+              <td>${escapeHtml(r.category)}</td>
+              <td>${escapeHtml(r.score)} / 100.0</td>
+              <td>${escapeHtml(r.correct)} / ${escapeHtml(r.totalQ)} (${escapeHtml(r.pct)}%)</td>
+              <td>${escapeHtml(r.stage1)}</td>
+              <td>${escapeHtml(r.stage2)}</td>
+              <td>${escapeHtml(r.gaps || "—")}</td>
             </tr>
-          `;
-        })
-        .join("");
+          `
+            )
+            .join("")
+        : `<tr><td colspan="10">Maktab rahbarlari tomonidan hali test topshirilmagan.</td></tr>`;
 
-      const leaderRowsHtml = leaderRecords
-        .map((r, idx) => {
-          const pctVal =
-            typeof r.pct === "number" && Number.isFinite(r.pct)
-              ? r.pct
-              : computeSafePercent(r.score, r.maxScore);
-          const levelLabel =
-            pctVal >= 85
-              ? "Strategik transformatsion rahbar"
-              : pctVal >= 65
-              ? "Barqaror operativ rahbar"
-              : pctVal >= 45
-              ? "Reaktiv / o'tish bosqichidagi rahbar"
-              : "Shoshilinch metodik ko'mak zarur";
-          return `
-            <tr>
-              <td>${idx + 1}</td>
-              <td>${escapeHtmlCell(r.date)}</td>
-              <td>${escapeHtmlCell(r.schoolId)}-maktab</td>
-              <td>${escapeHtmlCell(r.name)}</td>
-              <td>${escapeHtmlCell(r.category || "Maktab rahbari")}</td>
-              <td>${escapeHtmlCell(r.score)} / ${escapeHtmlCell(r.maxScore)} (${pctVal}%)</td>
-              <td>${escapeHtmlCell(levelLabel)}</td>
-              <td>${escapeHtmlCell(r.stage1 || "-")}</td>
-              <td>${escapeHtmlCell(r.stage2 || "-")}</td>
-              <td>${escapeHtmlCell(r.gaps || "-")}</td>
-            </tr>
-          `;
-        })
-        .join("");
-
-      return `
+      const xlsHtml = `
         <html xmlns:o="urn:schemas-microsoft-com:office:office"
               xmlns:x="urn:schemas-microsoft-com:office:excel"
               xmlns="http://www.w3.org/TR/REC-html40">
         <head>
           <meta charset="UTF-8" />
           <style>
-            table { border-collapse: collapse; width: 100%; margin-bottom: 24px; font-family: Arial, sans-serif; font-size: 11pt; }
-            th { background-color: #1E3A8A; color: #FFFFFF; font-weight: bold; border: 1px solid #94A3B8; padding: 8px; text-align: left; }
-            td { border: 1px solid #CBD5E1; padding: 7px; vertical-align: top; }
-            h2 { color: #0F172A; font-family: Arial, sans-serif; margin-top: 20px; }
+            body { font-family: Arial, sans-serif; font-size: 11pt; }
+            h2 { color: #1e3a8a; }
+            h3 { color: #312e81; margin-top: 20px; }
+            table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+            th { background: #dbeafe; color: #0f172a; font-weight: bold; border: 1px solid #94a3b8; padding: 6px; text-align: left; }
+            td { border: 1px solid #cbd5e1; padding: 5px; vertical-align: top; }
+            .summary-box td { background: #f8fafc; font-weight: bold; }
           </style>
         </head>
         <body>
-          <h2>1. UMUMIY XULASA VA FOYDALANUVCHILAR NATIJALARI TAHLILI</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Jami bajarilgan testlar</th>
-                <th>O'rtacha natija (%)</th>
-                <th>O'quvchi / Abituriyent testlari</th>
-                <th>O'qituvchi testlari</th>
-                <th>Maktab rahbari testlari</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>${totalCount}</td>
-                <td>${avgPct}%</td>
-                <td>${studentRecords.length}</td>
-                <td>${teacherRecords.length}</td>
-                <td>${leaderRecords.length}</td>
-              </tr>
-            </tbody>
+          <h2>Karmana Tumani Ta'lim Sifati Platformasi — Foydalanuvchilar, Testlar va Rahbarlik Tahlili</h2>
+
+          <table class="summary-box">
+            <tr>
+              <td>Jami bajarilgan testlar soni:</td>
+              <td>${rows.length} ta</td>
+              <td>Umumiy o'rtacha o'zlashtirish:</td>
+              <td>${avgPct}%</td>
+              <td>Maktab rahbarlari testlari:</td>
+              <td>${leaderRows.length} ta (O'rtacha: ${leaderAvgScore} / 100.0)</td>
+            </tr>
           </table>
 
-          <h2>2. HAR BIR FOYDALANUVCHI BAJARGAN TESTLAR VA TAHLIL</h2>
+          <h3>1. Barcha foydalanuvchilar natijalari va test tahlili</h3>
           <table>
             <thead>
               <tr>
@@ -4275,22 +4385,17 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
                 <th>Fan / Yo'nalish</th>
                 <th>Ball</th>
                 <th>Maks. ball</th>
+                <th>To'g'ri javob</th>
                 <th>Foiz</th>
-                <th>1-bosqich / Metodika</th>
-                <th>2-bosqich / Jamoa</th>
-                <th>Test tahlili</th>
+                <th>1-bosqich</th>
+                <th>2-bosqich</th>
                 <th>Aniqlangan bo'shliqlar</th>
               </tr>
             </thead>
-            <tbody>
-              ${
-                allRecordsRowsHtml ||
-                `<tr><td colspan="15">Hozircha saqlangan test natijalari mavjud emas.</td></tr>`
-              }
-            </tbody>
+            <tbody>${allTableRowsHtml}</tbody>
           </table>
 
-          <h2>3. MAKTAB RAHBARLARI TESTLARI TAHLILI (40 SAVOL × 2.5 BALL = 100.0 BALL)</h2>
+          <h3>2. Maktab rahbarlari testlari tahlili (40 savol × 2.5 ball = 100.0 ball)</h3>
           <table>
             <thead>
               <tr>
@@ -4299,118 +4404,73 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
                 <th>Maktab</th>
                 <th>Rahbar F.I.Sh</th>
                 <th>Lavozim</th>
-                <th>Natija</th>
-                <th>Rahbarlik darajasi</th>
-                <th>Metodika ko'rsatkichi</th>
-                <th>Jamoa & Muhit ko'rsatkichi</th>
+                <th>Yakuniy ball</th>
+                <th>To'g'ri javoblar</th>
+                <th>Metodika (max 25)</th>
+                <th>Jamoa & Muhit (max 75)</th>
                 <th>Rivojlantirish yo'nalishlari</th>
               </tr>
             </thead>
-            <tbody>
-              ${
-                leaderRowsHtml ||
-                `<tr><td colspan="10">Maktab rahbari roli bo'yicha bajarilgan testlar hali kiritilmagan.</td></tr>`
-              }
-            </tbody>
+            <tbody>${leaderTableRowsHtml}</tbody>
           </table>
 
-          <h2>4. ANIQLANGAN BO'SHLIQLAR VA ULARNI TO'LDIRISH TAVSIYALARI</h2>
+          <h3>3. Aniqlangan bo'shliqlar va ularni to'ldirish bo'yicha tavsiyalar</h3>
           <table>
             <thead>
               <tr>
-                <th>Aniqlangan bo'shliq</th>
-                <th>Uchrash soni</th>
-                <th>Maktablar</th>
-                <th>Rollar</th>
-                <th>Bo'shliqni to'ldirish bo'yicha tavsiya</th>
+                <th>Yo'nalish</th>
+                <th>Kuzatiladigan bo'shliqlar</th>
+                <th>To'ldirish bo'yicha metodik va boshqaruv tavsiyalari</th>
               </tr>
             </thead>
             <tbody>
-              ${
-                gapRowsHtml ||
-                `<tr><td colspan="5">Tahlil uchun yetarli test ma'lumoti hali to'planmagan.</td></tr>`
-              }
+              <tr>
+                <td><strong>O'quvchilar (BBA/DTM)</strong></td>
+                <td>Murakkab masalalar, grafik/diagramma tahlili va mavzuviy bog'lanishlar</td>
+                <td>Har bir xato savol bo'yicha formula/qoida tahlilini yuritish, 30 savollik blok testlarni muntazam ishlash va mavzuni amaliy misollar bilan mustahkamlash.</td>
+              </tr>
+              <tr>
+                <td><strong>O'qituvchilar (Attestatsiya)</strong></td>
+                <td>2-bosqich pedagogik mahorat, psixologik tayyorgarlik va differensial baholash</td>
+                <td>Darsda tabaqalashtirilgan topshiriqlar qo'llash, o'quvchilarning psixologik holatini hisobga olish va formativ qayta aloqani muntazam berish.</td>
+              </tr>
+              <tr>
+                <td><strong>Maktab rahbarlari (Boshqaruv)</strong></td>
+                <td>Metodik ish, o'qituvchilar, o'quvchilar va ishchi-xodimlar bilan ishlash muvozanati</td>
+                <td>Diagnostik tahlil asosida manzilli metodik yordam tashkil etish, nizolarni konstruktiv hal qilish, kundalik xavfsizlik/xo'jalik nazoratini yuritish va 30-60-90 kunlik rejalarni kuzatish.</td>
+              </tr>
             </tbody>
           </table>
         </body>
         </html>
       `;
-    }
 
-    function downloadResultsFile(ext) {
-      const records = getStoredResults();
-      const dateStamp = new Date().toISOString().slice(0, 10);
-
-      if (ext === "xls") {
-        const xlsHtml = buildComprehensiveXlsHtml(records);
-        const blob = new Blob(["\uFEFF", xlsHtml], {
-          type: "application/vnd.ms-excel;charset=utf-8;"
-        });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `karmana_talim_tahlil_hisoboti_${dateStamp}.xls`;
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast("Kengaytirilgan .XLS tahlil hisoboti yuklab olindi.");
-        return;
-      }
-
-      const headers = [
-        "Sana", "Maktab", "Tizim", "Rol", "Sinf/Toifa", "F.I.Sh",
-        "Fan", "Ball", "MaksBall", "Foiz", "Bosqich1", "Bosqich2", "Boshliqlar"
-      ];
-      const csvLines = [
-        headers.join(","),
-        ...records.map(r => {
-          const pctVal =
-            typeof r.pct === "number" && Number.isFinite(r.pct)
-              ? r.pct
-              : computeSafePercent(r.score, r.maxScore);
-          return [
-            r.date,
-            `${r.schoolId}-maktab`,
-            `"${(r.system || "").replace(/"/g, '""')}"`,
-            `"${(r.role || "").replace(/"/g, '""')}"`,
-            `"${(r.category || "").replace(/"/g, '""')}"`,
-            `"${(r.name || "").replace(/"/g, '""')}"`,
-            `"${(r.subject || "").replace(/"/g, '""')}"`,
-            r.score,
-            r.maxScore,
-            `${pctVal}%`,
-            `"${(r.stage1 || "").replace(/"/g, '""')}"`,
-            `"${(r.stage2 || "").replace(/"/g, '""')}"`,
-            `"${(r.gaps || "").replace(/"/g, '""')}"`
-          ].join(",");
-        })
-      ];
-
-      const blob = new Blob(["\uFEFF", csvLines.join("\n")], {
-        type: "text/csv;charset=utf-8;"
-      });
+      const blob = new Blob(["\uFEFF" + xlsHtml], { type: "application/vnd.ms-excel;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `karmana_platforma_natijalar_${dateStamp}.csv`;
+      a.download = `karmana_tahlil_hisoboti_${new Date().toISOString().slice(0, 10)}.xls`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast(".CSV fayl yuklab olindi.");
+      showToast(".XLS tahlil hisoboti yuklab olindi!");
     }
 
     document.addEventListener("DOMContentLoaded", () => {
       loadInitialPlatformState();
       populateDropdowns();
       syncSchoolSelection();
-      renderContestTeams();
-      setLabTab(state.labTab || "vocab");
       setRankingFilter(state.rankingFilter || "all");
       setRegionalSortKey(state.regionalSortKey || "overall");
+      renderContestTeams();
+      setLabTab(state.labTab || "vocab");
+      updateZuhraHeader();
       goToStep(1);
     });
   </script>
 </body>
 </html>
 """
+
 
 router = Router()
 
@@ -4447,15 +4507,102 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-@router.message(CommandStart())
-async def cmd_start(message: Message) -> None:
+def role_select_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="👨‍🎓 O'quvchi", callback_data="reg_role_O'quvchi")],
+            [InlineKeyboardButton(text="👩‍🏫 O'qituvchi", callback_data="reg_role_O'qituvchi")],
+            [InlineKeyboardButton(text="🧑‍💼 Maktab rahbari", callback_data="reg_role_Maktab rahbari")],
+        ]
+    )
+
+
+async def prompt_registration(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    await state.set_state(RegState.full_name)
     await message.answer(
         "Assalomu alaykum! <b>Karmana Tumani Ta'lim Sifati Platformasi</b> botiga xush kelibsiz.\n\n"
-        "33 ta umumta'lim maktabi, 1-chorak CHSB reytingi, Abituriyent kartasi va "
-        "Xorijiy til tanlovi bo'limlaridan foydalanish uchun quyidagi tugmalarni tanlang:",
-        reply_markup=main_menu_keyboard(),
+        "Platformadan foydalanish uchun avval ro'yxatdan o'ting.\n"
+        "1/3. <b>Familiya va ismingizni</b> kiriting:",
         parse_mode="HTML",
     )
+
+
+@router.message(CommandStart())
+async def cmd_start(message: Message, state: FSMContext) -> None:
+    user_id = message.from_user.id
+    if user_id in registered_users:
+        await state.clear()
+        u = registered_users[user_id]
+        await message.answer(
+            f"Xush kelibsiz, <b>{u['full_name']}</b>!\n"
+            f"🏫 Maktab: <b>{u['school']}-maktab</b> | 👤 Rol: <b>{u['role']}</b>\n\n"
+            "Quyidagi bo'limlardan birini tanlang:",
+            reply_markup=main_menu_keyboard(),
+            parse_mode="HTML",
+        )
+        return
+
+    await prompt_registration(message, state)
+
+
+@router.message(RegState.full_name)
+async def reg_full_name(message: Message, state: FSMContext) -> None:
+    name = (message.text or "").strip()
+    if len(name) < 3:
+        await message.answer("Iltimos, familiya va ismingizni to'liqroq kiriting (kamida 3 ta belgi):")
+        return
+    await state.update_data(full_name=name)
+    await state.set_state(RegState.school)
+    await message.answer(
+        "2/3. <b>Maktabingiz raqamini</b> kiriting (1 dan 33 gacha son):",
+        parse_mode="HTML",
+    )
+
+
+@router.message(RegState.school)
+async def reg_school(message: Message, state: FSMContext) -> None:
+    text = (message.text or "").strip()
+    if not text.isdigit() or not (1 <= int(text) <= 33):
+        await message.answer("Iltimos, <b>1 dan 33 gacha</b> bo'lgan maktab raqamini kiriting:", parse_mode="HTML")
+        return
+    await state.update_data(school=int(text))
+    await state.set_state(RegState.role)
+    await message.answer(
+        "3/3. <b>Rolingizni</b> tanlang:",
+        reply_markup=role_select_keyboard(),
+        parse_mode="HTML",
+    )
+
+
+@router.callback_query(RegState.role, F.data.startswith("reg_role_"))
+async def reg_role(callback: CallbackQuery, state: FSMContext) -> None:
+    role = callback.data.replace("reg_role_", "", 1)
+    data = await state.get_data()
+    if not data.get("full_name") or not data.get("school"):
+        await callback.answer("Ma'lumotlar topilmadi, qaytadan boshlang.", show_alert=True)
+        if callback.message:
+            await prompt_registration(callback.message, state)
+        return
+
+    user_id = callback.from_user.id
+    registered_users[user_id] = {
+        "full_name": data["full_name"],
+        "school": data["school"],
+        "role": role,
+    }
+    await state.clear()
+    if callback.message:
+        await callback.message.edit_text(
+            f"✅ <b>Ro'yxatdan o'tish muvaffaqiyatli yakunlandi!</b>\n\n"
+            f"👤 F.I.Sh: <b>{data['full_name']}</b>\n"
+            f"🏫 Maktab: <b>{data['school']}-maktab</b>\n"
+            f"📌 Rol: <b>{role}</b>\n\n"
+            "Endi barcha bo'limlardan foydalanishingiz mumkin:",
+            reply_markup=main_menu_keyboard(),
+            parse_mode="HTML",
+        )
+    await callback.answer("Muvaffaqiyatli ro'yxatdan o'tdingiz!")
 
 
 @router.message(Command("help"))
@@ -4479,48 +4626,52 @@ async def cmd_status(message: Message) -> None:
 
 @router.callback_query(F.data == "info_ranking")
 async def cb_ranking(callback: CallbackQuery) -> None:
-    await callback.message.answer(
-        "📊 <b>Karmana tumani (1-chorak CHSB · 26 yangi baholash maktabi)</b>\n"
-        "• Viloyat reytingida: <b>7-o'rin (76.1%)</b>\n"
-        "• Yashil (≥80.0%): 10 ta maktab\n"
-        "• Sariq (70.0–79.9%): 10 ta maktab\n"
-        "• Qizil (&lt;70.0%): 6 ta maktab\n\n"
-        f"Batafsil jadval: {APP_URL}",
-        parse_mode="HTML",
-    )
+    if callback.message:
+        await callback.message.answer(
+            "📊 <b>Karmana tumani (1-chorak CHSB · 26 yangi baholash maktabi)</b>\n"
+            "• Viloyat reytingida: <b>7-o'rin (76.1%)</b>\n"
+            "• Yashil (≥80.0%): 10 ta maktab\n"
+            "• Sariq (70.0–79.9%): 10 ta maktab\n"
+            "• Qizil (&lt;70.0%): 6 ta maktab\n\n"
+            f"Batafsil jadval: {APP_URL}",
+            parse_mode="HTML",
+        )
     await callback.answer()
 
 
 @router.callback_query(F.data == "info_abitur")
 async def cb_abitur(callback: CallbackQuery) -> None:
-    await callback.message.answer(
-        "🎓 <b>Abituriyent Kartasi (189.0 ball · 90 savol)</b>\n"
-        "• 3 ta majburiy fan: 30 savol (33.0 ball)\n"
-        "• 2 ta asosiy fan: 60 savol (93.0 + 63.0 = 156.0 ball)\n\n"
-        f"Sinovni boshlash: {APP_URL}",
-        parse_mode="HTML",
-    )
+    if callback.message:
+        await callback.message.answer(
+            "🎓 <b>Abituriyent Kartasi (189.0 ball · 90 savol)</b>\n"
+            "• 3 ta majburiy fan: 30 savol (33.0 ball)\n"
+            "• 2 ta asosiy fan: 60 savol (93.0 + 63.0 = 156.0 ball)\n\n"
+            f"Sinovni boshlash: {APP_URL}",
+            parse_mode="HTML",
+        )
     await callback.answer()
 
 
 @router.callback_query(F.data == "info_xorijiy")
 async def cb_xorijiy(callback: CallbackQuery) -> None:
-    await callback.message.answer(
-        "🌍 <b>Xorijiy Til Tanlovi va Laboratoriya</b>\n"
-        "• 1- va 2-jamoalar (5 a'zodan), 30 savollik ingliz tili testi (50.0 ball) "
-        "va lug'at/grammatika laboratoriyasi.\n\n"
-        f"Tanlovni ochish: {APP_URL}",
-        parse_mode="HTML",
-    )
+    if callback.message:
+        await callback.message.answer(
+            "🌍 <b>Xorijiy Til Tanlovi va Laboratoriya</b>\n"
+            "• 1- va 2-jamoalar (5 a'zodan), 30 savollik ingliz tili testi (50.0 ball) "
+            "va lug'at/grammatika laboratoriyasi.\n\n"
+            f"Tanlovni ochish: {APP_URL}",
+            parse_mode="HTML",
+        )
     await callback.answer()
 
 
 @router.callback_query(F.data == "info_help")
 async def cb_help(callback: CallbackQuery) -> None:
-    await callback.message.answer(
-        f"Platforma manzili: {APP_URL}\n"
-        "Savol yoki takliflar bo'lsa, /start buyrug'i orqali menyuni oching.",
-    )
+    if callback.message:
+        await callback.message.answer(
+            f"Platforma manzili: {APP_URL}\n"
+            "Savol yoki takliflar bo'lsa, /start buyrug'i orqali menyuni oching.",
+        )
     await callback.answer()
 
 
@@ -4560,10 +4711,9 @@ async def main() -> None:
             return
 
         bot = Bot(token=BOT_TOKEN)
-        dp = Dispatcher()
+        dp = Dispatcher(storage=MemoryStorage())
         dp.include_router(router)
 
-        # Oldingi webhook qolgan bo'lsa tozalab, polling'ni boshlaydi
         await bot.delete_webhook(drop_pending_updates=False)
         logging.info("Telegram bot polling ishga tushmoqda...")
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
