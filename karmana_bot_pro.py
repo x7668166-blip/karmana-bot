@@ -254,6 +254,8 @@ def generate_admin_excel_html() -> bytes:
     th {{ background: #dbeafe; color: #0f172a; font-weight: bold; border: 1px solid #94a3b8; padding: 6px; text-align: left; }}
     td {{ border: 1px solid #cbd5e1; padding: 5px; vertical-align: top; }}
     .summary-box td {{ background: #f8fafc; font-weight: bold; }}
+  
+    </style>
   </style>
 </head>
 <body>
@@ -398,9 +400,534 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     .option-card { transition: all 0.15s ease; }
     .option-card:hover:not(:disabled) { transform: translateX(2px); }
     .svg-box svg { width: 100%; height: auto; max-height: 230px; display: block; margin: 0 auto; }
+  
+    /* === ZUHRA AI ROBOT BOOT OVERLAY & FLOATING ASSISTANT === */
+    @keyframes aiFloat {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(1.2deg); }
+    }
+    @keyframes aiWaveArm {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-28deg); }
+      40% { transform: rotate(12deg); }
+      60% { transform: rotate(-24deg); }
+      80% { transform: rotate(8deg); }
+    }
+    @keyframes aiPulseRing {
+      0% { transform: scale(0.88); opacity: 0.85; }
+      70% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+    @keyframes aiSpinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes aiSpinReverse {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+    @keyframes aiScanBeam {
+      0%, 100% { transform: translateY(-48px); opacity: 0; }
+      20%, 80% { opacity: 0.9; }
+      50% { transform: translateY(62px); opacity: 1; }
+    }
+    @keyframes aiBlink {
+      0%, 92%, 100% { transform: scaleY(1); }
+      95%, 97% { transform: scaleY(0.12); }
+    }
+    @keyframes aiVoiceBar {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    @keyframes aiAntennaGlow {
+      0%, 100% { filter: drop-shadow(0 0 4px #38bdf8); transform: scale(1); }
+      50% { filter: drop-shadow(0 0 12px #22d3ee); transform: scale(1.18); }
+    }
+    @keyframes aiDockBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      35% { transform: translateY(-10px) scale(1.09); }
+      65% { transform: translateY(-3px) scale(1.03); }
+    }
+    @keyframes aiBubblePop {
+      from { opacity: 0; transform: translateY(10px) scale(0.92); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    #aiBootOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #0f172a 0%, #060b1d 58%, #020617 100%);
+      color: #f8fafc;
+      overflow: hidden;
+      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #aiBootOverlay.ai-boot-hidden {
+      opacity: 0;
+      transform: scale(1.06);
+      pointer-events: none;
+    }
+    #aiNeuralCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.72;
+    }
+    #aiConfettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 9990;
+    }
+    .ai-boot-stage {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 24px 20px;
+      max-width: 440px;
+      width: 100%;
+    }
+    .ai-holo-wrap {
+      position: relative;
+      width: 210px;
+      height: 210px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+    .ai-ring-outer {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 1.5px dashed rgba(56, 189, 248, 0.55);
+      animation: aiSpinSlow 14s linear infinite;
+    }
+    .ai-ring-inner {
+      position: absolute;
+      inset: 16px;
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      border-top-color: #22d3ee;
+      border-bottom-color: #818cf8;
+      animation: aiSpinReverse 6s linear infinite;
+      box-shadow: 0 0 28px rgba(34, 211, 238, 0.25);
+    }
+    .ai-ring-pulse {
+      position: absolute;
+      inset: 22px;
+      border-radius: 9999px;
+      border: 2px solid rgba(56, 189, 248, 0.5);
+      animation: aiPulseRing 2.2s ease-out infinite;
+    }
+    .ai-robot-hero {
+      width: 150px;
+      height: 150px;
+      animation: aiFloat 3.1s ease-in-out infinite;
+      filter: drop-shadow(0 16px 32px rgba(14, 165, 233, 0.35));
+    }
+    .ai-arm-wave {
+      transform-origin: 124px 95px;
+      animation: aiWaveArm 2.1s ease-in-out infinite;
+    }
+    .ai-eye-group {
+      transform-origin: center;
+      animation: aiBlink 4.2s infinite;
+    }
+    .ai-antenna-tip {
+      transform-origin: 80px 18px;
+      animation: aiAntennaGlow 1.6s ease-in-out infinite;
+    }
+    .ai-scan-line {
+      position: absolute;
+      left: 34px;
+      right: 34px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #22d3ee, #ffffff, #22d3ee, transparent);
+      box-shadow: 0 0 12px #22d3ee;
+      animation: aiScanBeam 2.4s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .ai-voice-bars {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 18px;
+    }
+    .ai-voice-bars span {
+      display: block;
+      width: 3px;
+      height: 100%;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, #38bdf8, #818cf8);
+      animation: aiVoiceBar 0.9s ease-in-out infinite;
+    }
+    .ai-voice-bars span:nth-child(2) { animation-delay: 0.15s; }
+    .ai-voice-bars span:nth-child(3) { animation-delay: 0.3s; }
+    .ai-voice-bars span:nth-child(4) { animation-delay: 0.45s; }
+    .ai-voice-bars span:nth-child(5) { animation-delay: 0.6s; }
+    .ai-boot-progress-track {
+      width: 100%;
+      max-width: 280px;
+      height: 7px;
+      border-radius: 9999px;
+      background: rgba(148, 163, 184, 0.2);
+      overflow: hidden;
+      margin: 14px auto 10px;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .ai-boot-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #06b6d4, #3b82f6, #8b5cf6, #22d3ee);
+      background-size: 200% 100%;
+      transition: width 0.2s linear;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.65);
+    }
+
+    
+    /* === 3D PARALLAX, LASER GRID FLOOR, TELEPORT BEAM & MOOD STATES === */
+    @keyframes aiGridScroll {
+      from { background-position: 0 0; }
+      to { background-position: 0 44px; }
+    }
+    @keyframes aiTeleportIn {
+      0% { opacity: 0; transform: scaleY(1.35) scaleX(0.25) translateY(-40px); filter: brightness(2.8) blur(6px); }
+      55% { opacity: 1; transform: scaleY(0.95) scaleX(1.06) translateY(0); filter: brightness(1.35) blur(0); }
+      100% { opacity: 1; transform: scaleY(1) scaleX(1) translateY(0); filter: brightness(1) blur(0); }
+    }
+    @keyframes aiThrusterFlame {
+      0%, 100% { transform: scaleY(0.85) scaleX(0.95); opacity: 0.78; }
+      50% { transform: scaleY(1.32) scaleX(1.08); opacity: 1; }
+    }
+    @keyframes aiOopsShake {
+      0%, 100% { transform: translateX(0) rotate(0deg); }
+      20% { transform: translateX(-6px) rotate(-6deg); }
+      40% { transform: translateX(6px) rotate(6deg); }
+      60% { transform: translateX(-4px) rotate(-3deg); }
+      80% { transform: translateX(4px) rotate(3deg); }
+    }
+    @keyframes aiThinkingTilt {
+      0%, 100% { transform: rotate(-5deg) translateY(-2px); }
+      50% { transform: rotate(5deg) translateY(-5px); }
+    }
+    .ai-cyber-floor {
+      position: absolute;
+      left: -25%;
+      right: -25%;
+      bottom: -8%;
+      height: 46%;
+      background-image:
+        linear-gradient(to right, rgba(34, 211, 238, 0.24) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.28) 1px, transparent 1px);
+      background-size: 44px 44px;
+      transform: perspective(360px) rotateX(68deg);
+      transform-origin: center top;
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0) 92%);
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0) 92%);
+      animation: aiGridScroll 1.8s linear infinite;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .ai-holo-wrap {
+      perspective: 900px;
+      transform-style: preserve-3d;
+    }
+    .ai-holo-3d-tilt {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-style: preserve-3d;
+      transition: transform 0.12s ease-out;
+      animation: aiTeleportIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .ai-teleport-beam {
+      position: absolute;
+      top: -30%;
+      bottom: -15%;
+      left: 28%;
+      right: 28%;
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0), rgba(34, 211, 238, 0.22), rgba(56, 189, 248, 0));
+      filter: blur(8px);
+      pointer-events: none;
+      opacity: 0.7;
+    }
+    .ai-thruster {
+      transform-origin: center top;
+      animation: aiThrusterFlame 0.32s ease-in-out infinite;
+    }
+    #aiRobotFab.ai-mood-happy {
+      background: radial-gradient(circle at 30% 25%, #34d399, #059669 65%, #064e3b 100%);
+      border-color: #6ee7b7;
+      box-shadow: 0 0 32px rgba(52, 211, 153, 0.75);
+      animation: aiDockBounce 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #aiRobotFab.ai-mood-oops {
+      background: radial-gradient(circle at 30% 25%, #fb7185, #be123c 65%, #4c0519 100%);
+      border-color: #fda4af;
+      box-shadow: 0 0 28px rgba(251, 113, 133, 0.7);
+      animation: aiOopsShake 0.48s ease-in-out;
+    }
+    #aiRobotFab.ai-mood-thinking {
+      background: radial-gradient(circle at 30% 25%, #facc15, #ca8a04 65%, #422006 100%);
+      border-color: #fde047;
+      box-shadow: 0 0 28px rgba(250, 204, 21, 0.65);
+      animation: aiThinkingTilt 1.4s ease-in-out infinite;
+    }
+    #aiRobotFab.ai-mood-celebrate {
+      background: radial-gradient(circle at 30% 25%, #facc15, #8b5cf6 52%, #06b6d4 100%);
+      border-color: #fef08a;
+      box-shadow: 0 0 40px rgba(168, 85, 247, 0.85);
+      animation: aiDockBounce 0.7s ease-in-out infinite;
+    }
+
+    /* Floating Mini Robot Dock */
+    #aiRobotDock {
+      position: fixed;
+      right: 16px;
+      bottom: 74px;
+      z-index: 45;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+    @media (min-width: 640px) {
+      #aiRobotDock { right: 24px; bottom: 24px; }
+    }
+    #aiRobotFab {
+      position: relative;
+      width: 62px;
+      height: 62px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 30% 25%, #0ea5e9, #1e3a8a 65%, #0f172a 100%);
+      border: 2px solid rgba(125, 211, 252, 0.8);
+      box-shadow: 0 10px 28px rgba(14, 165, 233, 0.45), inset 0 0 12px rgba(56, 189, 248, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      animation: aiFloat 3.4s ease-in-out infinite;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    #aiRobotFab:hover {
+      transform: scale(1.09);
+      box-shadow: 0 12px 32px rgba(34, 211, 238, 0.65);
+    }
+    #aiRobotFab.ai-excited {
+      animation: aiDockBounce 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ai-fab-ring {
+      position: absolute;
+      inset: -5px;
+      border-radius: 9999px;
+      border: 2px solid rgba(34, 211, 238, 0.45);
+      animation: aiPulseRing 2.6s ease-out infinite;
+      pointer-events: none;
+    }
+    .ai-fab-badge {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #22c55e;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 8px #22c55e;
+    }
+    #aiRobotBubble {
+      width: 278px;
+      max-width: calc(100vw - 32px);
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      border-radius: 20px;
+      padding: 14px;
+      box-shadow: 0 20px 45px rgba(2, 6, 23, 0.55);
+      animation: aiBubblePop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    #aiRobotBubble.hidden { display: none; }
+    #aiRobotToast {
+      max-width: 220px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #e0f2fe;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 7px 11px;
+      font-size: 11px;
+      font-weight: 700;
+      box-shadow: 0 10px 24px rgba(2, 6, 23, 0.35);
+      animation: aiBubblePop 0.25s ease both;
+      pointer-events: none;
+    }
+    #aiRobotToast.hidden { display: none; }
+  
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col pb-24">
+
+  <!-- CONFETTI EFFEKTLARI -->
+  <canvas id="aiConfettiCanvas"></canvas>
+
+  <!-- ZUHRA AI ROBOT KIRISH ANIMATSIYASI (BOOT INTRO) -->
+  <div id="aiBootOverlay" aria-label="Zuhra AI Intro" data-no-auto-translate="1">
+    <canvas id="aiNeuralCanvas"></canvas>
+    <div class="ai-cyber-floor"></div>
+    <div class="ai-boot-stage">
+      <div class="ai-holo-wrap">
+        <div class="ai-teleport-beam"></div>
+        <div id="aiHoloTilt" class="ai-holo-3d-tilt">
+        <div class="ai-ring-outer"></div>
+        <div class="ai-ring-inner"></div>
+        <div class="ai-ring-pulse"></div>
+        <div class="ai-scan-line"></div>
+        <svg class="ai-robot-hero" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="aiBodyGrad" x1="40" y1="30" x2="120" y2="145" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f8fafc"/>
+              <stop offset="55%" stop-color="#cbd5e1"/>
+              <stop offset="100%" stop-color="#94a3b8"/>
+            </linearGradient>
+            <linearGradient id="aiVisorGrad" x1="48" y1="44" x2="112" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0f172a"/>
+              <stop offset="100%" stop-color="#1e293b"/>
+            </linearGradient>
+            <radialGradient id="aiCoreGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#e0f2fe"/>
+              <stop offset="45%" stop-color="#22d3ee"/>
+              <stop offset="100%" stop-color="#2563eb"/>
+            </radialGradient>
+          </defs>
+          <!-- Antenna -->
+          <line x1="80" y1="34" x2="80" y2="19" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
+          <circle class="ai-antenna-tip" cx="80" cy="15" r="5.5" fill="#22d3ee"/>
+          <!-- Left Arm -->
+          <rect x="28" y="92" width="16" height="36" rx="8" fill="url(#aiBodyGrad)" stroke="#38bdf8" stroke-width="1.5"/>
+          <circle cx="36" cy="131" r="6" fill="#0ea5e9"/>
+          <!-- Right Waving Arm -->
+          <g class="ai-arm-wave">
+            <rect x="116" y="70" width="16" height="36" rx="8" transform="rotate(28 124 95)" fill="url(#aiBodyGrad)" stroke="#38bdf8" stroke-width="1.5"/>
+            <circle cx="136" cy="68" r="6.5" fill="#22d3ee"/>
+          </g>
+          <!-- Torso -->
+          <rect x="46" y="88" width="68" height="52" rx="18" fill="url(#aiBodyGrad)" stroke="#38bdf8" stroke-width="2"/>
+          <circle cx="80" cy="114" r="11" fill="url(#aiCoreGrad)"/>
+          <circle cx="80" cy="114" r="15" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.85"/>
+          <!-- Ears -->
+          <rect x="33" y="52" width="10" height="22" rx="5" fill="#38bdf8"/>
+          <rect x="117" y="52" width="10" height="22" rx="5" fill="#38bdf8"/>
+          <!-- Head -->
+          <rect x="42" y="34" width="76" height="50" rx="22" fill="url(#aiBodyGrad)" stroke="#7dd3fc" stroke-width="2"/>
+          <!-- Visor Screen -->
+          <rect x="50" y="43" width="60" height="32" rx="12" fill="url(#aiVisorGrad)" stroke="#0ea5e9" stroke-width="1.5"/>
+          <!-- Eyes (tracked by JS) -->
+          <g class="ai-eye-group">
+            <ellipse class="ai-pupil" data-cx="66" data-cy="57" cx="66" cy="57" rx="6" ry="6.5" fill="#22d3ee"/>
+            <ellipse class="ai-pupil" data-cx="94" data-cy="57" cx="94" cy="57" rx="6" ry="6.5" fill="#22d3ee"/>
+            <circle class="ai-glint" data-cx="64" data-cy="54.5" cx="64" cy="54.5" r="2" fill="#ffffff"/>
+            <circle class="ai-glint" data-cx="92" data-cy="54.5" cx="92" cy="54.5" r="2" fill="#ffffff"/>
+          </g>
+          <!-- Smile LED -->
+          <path d="M71 67 Q80 73 89 67" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+          <!-- Hover Jet Thrusters -->
+          <path class="ai-thruster" d="M62 140 L67 156 L72 140 Z" fill="#22d3ee" opacity="0.85"/>
+          <path class="ai-thruster" d="M88 140 L93 156 L98 140 Z" fill="#22d3ee" opacity="0.85"/>
+        </svg>
+        </div>
+      </div>
+
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-xs font-bold mb-2">
+        <span class="ai-voice-bars"><span></span><span></span><span></span><span></span><span></span></span>
+        <span id="aiBootBadge">ZUHRA AI · 2026</span>
+      </div>
+      <h2 id="aiBootTitle" class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+        Zuhra AI tizimi ishga tushmoqda
+      </h2>
+      <p id="aiBootSubtitle" class="text-xs sm:text-sm text-sky-200/90 mt-1.5 min-h-[20px]">
+        Neyron tahlil moduli va 33 maktab bazasi ulanmoqda...
+      </p>
+
+      <div class="ai-boot-progress-track">
+        <div id="aiBootProgressFill" class="ai-boot-progress-fill"></div>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2.5 mt-3">
+        <button
+          id="aiBootEnterBtn"
+          type="button"
+          class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-cyan-500/30 transition active:scale-95"
+        >
+          🔊 Platformaga kirish →
+        </button>
+        <button
+          id="aiBootSoundToggle"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-cyan-400/40 text-cyan-200 font-bold text-xs transition"
+          title="Ovozni yoqish / o'chirish"
+        >
+          🔊 Ovoz: Yoqilgan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DOIMIY INTERAKTIV ZUHRA AI ROBOT YORDAMCHI -->
+  <div id="aiRobotDock" data-no-auto-translate="1">
+    <div id="aiRobotToast" class="hidden"></div>
+    <div id="aiRobotBubble" class="hidden">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+          <span class="text-xs font-extrabold text-cyan-300">Zuhra AI Robot</span>
+          <span class="ai-voice-bars" style="height:12px;"><span></span><span></span><span></span></span>
+        </div>
+        <button id="aiBubbleCloseBtn" type="button" class="text-slate-400 hover:text-white text-sm font-bold leading-none px-1">✕</button>
+      </div>
+      <p id="aiRobotSpeech" class="text-xs text-slate-100 leading-relaxed min-h-[38px] mb-3"></p>
+      <div class="flex flex-wrap gap-1.5">
+        <button id="aiBtnTip" type="button" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/30 text-cyan-200 text-[11px] font-bold transition">✨ Maslahat</button>
+        <button id="aiBtnReplay" type="button" class="px-2.5 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-[11px] font-bold transition">🎬 Intro</button>
+        <button id="aiBtnConfetti" type="button" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-[11px] font-bold transition">🎉 Bayroq</button>
+        <button id="aiBtnSpeak" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 text-[11px] font-bold transition">🗣 Gapir</button>
+        <button id="aiBtnMute" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-700/70 hover:bg-slate-600 border border-slate-500/40 text-slate-200 text-[11px] font-bold transition">🔊</button>
+      </div>
+    </div>
+    <button id="aiRobotFab" type="button" aria-label="Zuhra AI Assistant">
+      <span class="ai-fab-ring"></span>
+      <span class="ai-fab-badge"></span>
+      <svg width="42" height="42" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <line x1="50" y1="22" x2="50" y2="11" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="50" cy="9" r="5" fill="#22d3ee"/>
+        <rect x="18" y="24" width="64" height="46" rx="18" fill="#f1f5f9" stroke="#38bdf8" stroke-width="3"/>
+        <rect x="25" y="32" width="50" height="30" rx="10" fill="#0f172a"/>
+        <g class="ai-eye-group">
+          <circle class="ai-pupil" data-cx="39" data-cy="46" cx="39" cy="46" r="5.5" fill="#22d3ee"/>
+          <circle class="ai-pupil" data-cx="61" data-cy="46" cx="61" cy="46" r="5.5" fill="#22d3ee"/>
+          <circle class="ai-glint" data-cx="37" data-cy="44" cx="37" cy="44" r="1.8" fill="#ffffff"/>
+          <circle class="ai-glint" data-cx="59" data-cy="44" cx="59" cy="44" r="1.8" fill="#ffffff"/>
+        </g>
+        <path d="M41 55 Q50 61 59 55" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+        <rect x="30" y="74" width="40" height="16" rx="8" fill="#cbd5e1" stroke="#38bdf8" stroke-width="2"/>
+        <circle cx="50" cy="82" r="4" fill="#22d3ee"/>
+      </svg>
+    </button>
+  </div>
+
 
   <!-- YUQORI SARLAVHA PANELI -->
   <header class="bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-900 text-white shadow-lg sticky top-0 z-30">
@@ -7364,6 +7891,656 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         applyPlatformLanguage(initLang);
       } catch (e) {}
     });
+  
+    /* === ZUHRA AI ROBOT ANIMATION & INTERACTION ENGINE === */
+    const AI_ROBOT_I18N = {
+      uz: {
+        title: "Zuhra AI tizimi ishga tushmoqda",
+        steps: [
+          "Neyron tahlil moduli faollashmoqda...",
+          "33 maktab va 13 fan generatori ulanmoqda...",
+          "Xush kelibsiz! Bugun rekord natija ko‘rsatamiz 🚀"
+        ],
+        enter: "Platformaga kirish →",
+        tipBtn: "✨ Maslahat",
+        replayBtn: "🎬 Intro",
+        confettiBtn: "🎉 Tabrik",
+        greeting: "Salom! Men Zuhra AI robotman. Har bir savolda sizni qo‘llab-quvvatlayman va natijangizni tahlil qilaman!",
+        langChanged: "Til yangilandi! Men shu tilda yordam berishga tayyorman 🌍",
+        finishCelebration: "Ajoyib natija! Testni muvaffaqiyatli yakunladingiz 🎉",
+        tips: [
+          "Murakkab savoldan qo‘rqmang — avval shartdagi raqam va kalit so‘zlarni ajrating.",
+          "Vaqt boshqaruvi muhim: oson savollarni tez yechib, murakkablariga ko‘proq vaqt qoldiring.",
+          "Har kuni atigi 15 daqiqa mashq qilish natijangizni 30% gacha oshirishi mumkin!",
+          "Xato qilish — bu o‘rganishning eng tezkor yo‘li. Har bir xato sizni kuchliroq qiladi!"
+        ]
+      },
+      en: {
+        title: "Zuhra AI is booting up",
+        steps: [
+          "Activating neural analysis core...",
+          "Connecting 33 schools & 13 subject engines...",
+          "Welcome! Ready to break your record today 🚀"
+        ],
+        enter: "Enter Platform →",
+        tipBtn: "✨ AI Tip",
+        replayBtn: "🎬 Intro",
+        confettiBtn: "🎉 Celebrate",
+        greeting: "Hi! I am Zuhra AI Robot. I guide you through every test and analyze your performance!",
+        langChanged: "Language updated! I'm ready to assist you in English 🌍",
+        finishCelebration: "Awesome job! Test completed successfully 🎉",
+        tips: [
+          "Don't fear tough questions — highlight numbers and keywords first.",
+          "Solve easy questions quickly to save time for harder ones.",
+          "Just 15 minutes of daily practice can boost your score significantly!",
+          "Every mistake is data for growth. Keep pushing forward!"
+        ]
+      },
+      de: {
+        title: "Zuhra AI wird gestartet",
+        steps: [
+          "Neuronales Analysemodul wird aktiviert...",
+          "33 Schulen & 13 Fachmodule werden verbunden...",
+          "Willkommen! Bereit für ein Top-Ergebnis 🚀"
+        ],
+        enter: "Plattform öffnen →",
+        tipBtn: "✨ Tipp",
+        replayBtn: "🎬 Intro",
+        confettiBtn: "🎉 Feiern",
+        greeting: "Hallo! Ich bin der Zuhra AI Roboter. Ich begleite dich durch jeden Test!",
+        langChanged: "Sprache geändert! Ich helfe dir jetzt auf Deutsch 🌍",
+        finishCelebration: "Großartig! Test erfolgreich abgeschlossen 🎉",
+        tips: [
+          "Markiere bei schwierigen Aufgaben zuerst Zahlen und Schlüsselwörter.",
+          "Löse leichte Fragen schnell, um mehr Zeit für komplexe zu haben.",
+          "15 Minuten tägliches Üben machen einen großen Unterschied!",
+          "Jeder Fehler hilft dir, schneller zu lernen."
+        ]
+      },
+      fr: {
+        title: "Zuhra AI démarre",
+        steps: [
+          "Activation du noyau d'analyse neuronale...",
+          "Connexion des 33 écoles et 13 matières...",
+          "Bienvenue ! Prêt pour un score record 🚀"
+        ],
+        enter: "Entrer →",
+        tipBtn: "✨ Conseil",
+        replayBtn: "🎬 Intro",
+        confettiBtn: "🎉 Fêter",
+        greeting: "Salut ! Je suis le robot Zuhra AI. Je t'accompagne dans chaque test !",
+        langChanged: "Langue mise à jour ! Je t'aide en français 🌍",
+        finishCelebration: "Bravo ! Test terminé avec succès 🎉",
+        tips: [
+          "Repère d'abord les chiffres et mots-clés dans l'énoncé.",
+          "Traite vite les questions simples pour garder du temps.",
+          "15 minutes d'entraînement par jour suffisent pour progresser vite !",
+          "Chaque erreur est une étape vers la réussite."
+        ]
+      },
+      ru: {
+        title: "Zuhra AI запускается",
+        steps: [
+          "Активация нейронного ядра анализа...",
+          "Подключение 33 школ и 13 предметов...",
+          "Добро пожаловать! Готовы к рекорду 🚀"
+        ],
+        enter: "Войти на платформу →",
+        tipBtn: "✨ Совет",
+        replayBtn: "🎬 Интро",
+        confettiBtn: "🎉 Салют",
+        greeting: "Привет! Я робот Zuhra AI. Помогаю решать тесты и анализирую ваши результаты!",
+        langChanged: "Язык обновлён! Готов помогать на русском 🌍",
+        finishCelebration: "Отличный результат! Тест успешно завершён 🎉",
+        tips: [
+          "В сложных задачах сначала выделяйте числа и ключевые слова.",
+          "Быстро решайте лёгкие вопросы, чтобы оставить время на сложные.",
+          "Всего 15 минут практики в день заметно повышают балл!",
+          "Ошибки — это самый быстрый способ научиться."
+        ]
+      },
+      tr: {
+        title: "Zuhra AI başlatılıyor",
+        steps: [
+          "Sinirsel analiz çekirdeği aktif ediliyor...",
+          "33 okul ve 13 ders modülü bağlanıyor...",
+          "Hoş geldiniz! Bugün rekor kırıyoruz 🚀"
+        ],
+        enter: "Platforma gir →",
+        tipBtn: "✨ İpucu",
+        replayBtn: "🎬 Intro",
+        confettiBtn: "🎉 Kutla",
+        greeting: "Merhaba! Ben Zuhra AI robotuyum. Her testte yanındayım!",
+        langChanged: "Dil güncellendi! Türkçe yardımcı olmaya hazırım 🌍",
+        finishCelebration: "Harika! Test başarıyla tamamlandı 🎉",
+        tips: [
+          "Zor sorularda önce sayıları ve anahtar kelimeleri belirle.",
+          "Kolay soruları hızlı çöz, zorlara zaman ayır.",
+          "Günde sadece 15 dakika çalışmak büyük fark yaratır!",
+          "Her hata öğrenmenin en hızlı yoludur."
+        ]
+      }
+    };
+
+    function _aiCurrentLang() {
+      const sel = document.getElementById("platformLangSelect");
+      const l = (sel && sel.value) || window.__platformLang || "uz";
+      return AI_ROBOT_I18N[l] ? l : "uz";
+    }
+
+    function _aiApplyRobotLabels() {
+      const d = AI_ROBOT_I18N[_aiCurrentLang()];
+      const t = document.getElementById("aiBootTitle");
+      const e = document.getElementById("aiBootEnterBtn");
+      const b1 = document.getElementById("aiBtnTip");
+      const b2 = document.getElementById("aiBtnReplay");
+      const b3 = document.getElementById("aiBtnConfetti");
+      if (t) t.textContent = d.title;
+      if (e) e.textContent = d.enter;
+      if (b1) b1.textContent = d.tipBtn;
+      if (b2) b2.textContent = d.replayBtn;
+      if (b3) b3.textContent = d.confettiBtn;
+    }
+
+    let _aiTypingTimer = null;
+    function aiRobotSay(msg) {
+      const el = document.getElementById("aiRobotSpeech");
+      if (!el) return;
+      if (_aiTypingTimer) clearInterval(_aiTypingTimer);
+      el.textContent = "";
+      let idx = 0;
+      _aiTypingTimer = setInterval(() => {
+        idx += 2;
+        el.textContent = msg.slice(0, idx);
+        if (idx >= msg.length) {
+          el.textContent = msg;
+          clearInterval(_aiTypingTimer);
+          _aiTypingTimer = null;
+        }
+      }, 22);
+    }
+
+    let _aiToastTimer = null;
+    function aiRobotToast(msg) {
+      const toast = document.getElementById("aiRobotToast");
+      const fab = document.getElementById("aiRobotFab");
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.remove("hidden");
+      if (fab) {
+        fab.classList.remove("ai-excited");
+        void fab.offsetWidth;
+        fab.classList.add("ai-excited");
+      }
+      if (_aiToastTimer) clearTimeout(_aiToastTimer);
+      _aiToastTimer = setTimeout(() => toast.classList.add("hidden"), 3200);
+    }
+
+    function launchAiConfetti() {
+      const canvas = document.getElementById("aiConfettiCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ["#22d3ee", "#38bdf8", "#818cf8", "#facc15", "#34d399", "#fb7185"];
+      const pieces = Array.from({ length: 85 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 140,
+        r: 4 + Math.random() * 5,
+        vx: -2.2 + Math.random() * 4.4,
+        vy: 3.2 + Math.random() * 4.5,
+        rot: Math.random() * Math.PI * 2,
+        vr: -0.15 + Math.random() * 0.3,
+        c: colors[Math.floor(Math.random() * colors.length)]
+      }));
+      let frames = 0;
+      function draw() {
+        frames++;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const p of pieces) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vr;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.c;
+          ctx.fillRect(-p.r, -p.r * 0.5, p.r * 2, p.r);
+          ctx.restore();
+        }
+        if (frames < 115) {
+          requestAnimationFrame(draw);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      requestAnimationFrame(draw);
+    }
+
+    let _aiNeuralRaf = null;
+    function startAiNeuralCanvas() {
+      const canvas = document.getElementById("aiNeuralCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const resize = () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      };
+      resize();
+      const nodes = Array.from({ length: 42 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        vx: -0.55 + Math.random() * 1.1,
+        vy: -0.55 + Math.random() * 1.1,
+        r: 1.5 + Math.random() * 2.2
+      }));
+      function frame() {
+        const overlay = document.getElementById("aiBootOverlay");
+        if (!overlay || overlay.classList.contains("ai-boot-hidden")) {
+          _aiNeuralRaf = null;
+          return;
+        }
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          a.x += a.vx;
+          a.y += a.vy;
+          if (a.x < 0 || a.x > canvas.width) a.vx *= -1;
+          if (a.y < 0 || a.y > canvas.height) a.vy *= -1;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
+          ctx.fill();
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            if (dist < 135) {
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.strokeStyle = "rgba(56, 189, 248, " + ((1 - dist / 135) * 0.35).toFixed(2) + ")";
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+          }
+        }
+        _aiNeuralRaf = requestAnimationFrame(frame);
+      }
+      if (_aiNeuralRaf) cancelAnimationFrame(_aiNeuralRaf);
+      _aiNeuralRaf = requestAnimationFrame(frame);
+    }
+
+    let _aiBootTimer = null;
+    function runAiBootSequence(forceShow) {
+      const overlay = document.getElementById("aiBootOverlay");
+      const fill = document.getElementById("aiBootProgressFill");
+      const sub = document.getElementById("aiBootSubtitle");
+      if (!overlay) return;
+      _aiApplyRobotLabels();
+      const d = AI_ROBOT_I18N[_aiCurrentLang()];
+      overlay.classList.remove("ai-boot-hidden");
+      startAiNeuralCanvas();
+      if (_aiBootTimer) clearInterval(_aiBootTimer);
+      let pct = 0;
+      if (fill) fill.style.width = "0%";
+      if (sub) sub.textContent = d.steps[0];
+      _aiBootTimer = setInterval(() => {
+        pct += 4;
+        if (fill) fill.style.width = Math.min(pct, 100) + "%";
+        if (sub) {
+          if (pct < 38) sub.textContent = d.steps[0];
+          else if (pct < 78) sub.textContent = d.steps[1];
+          else sub.textContent = d.steps[2];
+        }
+        if (pct >= 100) {
+          clearInterval(_aiBootTimer);
+          _aiBootTimer = null;
+          if (!forceShow) {
+            setTimeout(dismissAiBoot, 520);
+          } else {
+            setTimeout(dismissAiBoot, 700);
+          }
+        }
+      }, 95);
+    }
+
+    function dismissAiBoot() {
+      const overlay = document.getElementById("aiBootOverlay");
+      if (overlay) overlay.classList.add("ai-boot-hidden");
+      if (_aiBootTimer) {
+        clearInterval(_aiBootTimer);
+        _aiBootTimer = null;
+      }
+    }
+
+    function initAiRobotExperience() {
+      try {
+        _aiApplyRobotLabels();
+
+        // Eye tracking for both Hero & Floating Robot
+        const trackEyes = (clientX, clientY) => {
+          const dx = (clientX / Math.max(window.innerWidth, 1) - 0.5) * 2;
+          const dy = (clientY / Math.max(window.innerHeight, 1) - 0.5) * 2;
+          document.querySelectorAll(".ai-pupil, .ai-glint").forEach((el) => {
+            const cx = parseFloat(el.getAttribute("data-cx") || "0");
+            const cy = parseFloat(el.getAttribute("data-cy") || "0");
+            el.setAttribute("cx", (cx + dx * 3.2).toFixed(1));
+            el.setAttribute("cy", (cy + dy * 2.5).toFixed(1));
+          });
+        };
+        window.addEventListener("mousemove", (e) => trackEyes(e.clientX, e.clientY), { passive: true });
+        window.addEventListener("touchmove", (e) => {
+          if (e.touches && e.touches[0]) trackEyes(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+
+        const enterBtn = document.getElementById("aiBootEnterBtn");
+        if (enterBtn) enterBtn.addEventListener("click", () => {
+          dismissAiBoot();
+          aiRobotToast(AI_ROBOT_I18N[_aiCurrentLang()].greeting.slice(0, 56) + "...");
+        });
+
+        const fab = document.getElementById("aiRobotFab");
+        const bubble = document.getElementById("aiRobotBubble");
+        const closeBtn = document.getElementById("aiBubbleCloseBtn");
+        const tipBtn = document.getElementById("aiBtnTip");
+        const replayBtn = document.getElementById("aiBtnReplay");
+        const confettiBtn = document.getElementById("aiBtnConfetti");
+
+        if (fab && bubble) {
+          fab.addEventListener("click", () => {
+            const willOpen = bubble.classList.contains("hidden");
+            bubble.classList.toggle("hidden");
+            fab.classList.remove("ai-excited");
+            void fab.offsetWidth;
+            fab.classList.add("ai-excited");
+            if (willOpen) {
+              _aiApplyRobotLabels();
+              aiRobotSay(AI_ROBOT_I18N[_aiCurrentLang()].greeting);
+            }
+          });
+        }
+        if (closeBtn && bubble) {
+          closeBtn.addEventListener("click", () => bubble.classList.add("hidden"));
+        }
+        if (tipBtn) {
+          tipBtn.addEventListener("click", () => {
+            const tips = AI_ROBOT_I18N[_aiCurrentLang()].tips;
+            aiRobotSay(tips[Math.floor(Math.random() * tips.length)]);
+          });
+        }
+        if (replayBtn) {
+          replayBtn.addEventListener("click", () => {
+            if (bubble) bubble.classList.add("hidden");
+            runAiBootSequence(true);
+          });
+        }
+        if (confettiBtn) {
+          confettiBtn.addEventListener("click", () => {
+            launchAiConfetti();
+            aiRobotToast(AI_ROBOT_I18N[_aiCurrentLang()].finishCelebration);
+          });
+        }
+
+        // React to language selector change
+        const langSel = document.getElementById("platformLangSelect");
+        if (langSel) {
+          langSel.addEventListener("change", () => {
+            setTimeout(() => {
+              _aiApplyRobotLabels();
+              aiRobotToast(AI_ROBOT_I18N[_aiCurrentLang()].langChanged);
+            }, 120);
+          });
+        }
+
+        // React when user finishes a test (buttons containing Yakunlash / Finish)
+        document.addEventListener("click", (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+          if (!btn) return;
+          const id = (btn.id || "").toLowerCase();
+          if (id.includes("finish") || id.includes("submit")) {
+            launchAiConfetti();
+            aiRobotToast(AI_ROBOT_I18N[_aiCurrentLang()].finishCelebration);
+          }
+        }, true);
+
+        // Start full boot animation on page entry
+        runAiBootSequence(false);
+      } catch (err) {
+        dismissAiBoot();
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      setTimeout(initAiRobotExperience, 40);
+    });
+
+  
+    /* === aiSoundEngine: WEB AUDIO SCI-FI SFX + WEB SPEECH VOICE + 3D PARALLAX === */
+    const aiSoundEngine = (() => {
+      let enabled = true;
+      try {
+        const saved = localStorage.getItem("karmana_ai_sound");
+        if (saved === "0") enabled = false;
+      } catch (e) {}
+
+      let ctx = null;
+      function ensureCtx() {
+        try {
+          if (!enabled) return null;
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return null;
+          if (!ctx) ctx = new AudioCtx();
+          if (ctx.state === "suspended") ctx.resume().catch(() => {});
+          return ctx;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function tone(freqStart, freqEnd, dur, type, vol, delay) {
+        const ac = ensureCtx();
+        if (!ac) return;
+        try {
+          const t0 = ac.currentTime + (delay || 0);
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = type || "sine";
+          osc.frequency.setValueAtTime(freqStart, t0);
+          if (freqEnd && freqEnd !== freqStart) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.linearRampToValueAtTime(vol || 0.08, t0 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.03);
+        } catch (e) {}
+      }
+
+      function boot() {
+        tone(180, 620, 0.28, "sawtooth", 0.035, 0);
+        tone(440, 880, 0.24, "sine", 0.06, 0.14);
+        tone(660, 1180, 0.28, "triangle", 0.055, 0.28);
+      }
+      function click() {
+        tone(520, 780, 0.07, "sine", 0.045, 0);
+      }
+      function correct() {
+        tone(523.25, 523.25, 0.11, "triangle", 0.065, 0);
+        tone(659.25, 659.25, 0.12, "triangle", 0.065, 0.09);
+        tone(783.99, 1046.5, 0.22, "sine", 0.07, 0.18);
+      }
+      function wrong() {
+        tone(290, 210, 0.14, "sawtooth", 0.04, 0);
+        tone(220, 150, 0.2, "sawtooth", 0.04, 0.11);
+      }
+      function celebrate() {
+        const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+        notes.forEach((n, i) => tone(n, n, 0.22, "triangle", 0.06, i * 0.075));
+      }
+
+      const VOICE_LOCALE_MAP = {
+        uz: "uz-UZ",
+        en: "en-US",
+        de: "de-DE",
+        fr: "fr-FR",
+        ru: "ru-RU",
+        tr: "tr-TR"
+      };
+
+      function speak(text) {
+        if (!enabled || !("speechSynthesis" in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const lang = (typeof _aiCurrentLang === "function") ? _aiCurrentLang() : "uz";
+          const clean = String(text || "").replace(/[🚀🎉✨🌍🔊🔇🎬🗣]/g, "").trim();
+          if (!clean) return;
+          const u = new SpeechSynthesisUtterance(clean);
+          const wanted = VOICE_LOCALE_MAP[lang] || "en-US";
+          u.lang = wanted;
+          u.rate = 1.03;
+          u.pitch = 1.08;
+          const voices = window.speechSynthesis.getVoices() || [];
+          const exact = voices.find((v) => (v.lang || "").toLowerCase().startsWith(wanted.slice(0, 2)));
+          if (exact) u.voice = exact;
+          else if (lang === "uz") {
+            const trVoice = voices.find((v) => (v.lang || "").toLowerCase().startsWith("tr")) || voices.find((v) => (v.lang || "").toLowerCase().startsWith("ru"));
+            if (trVoice) u.voice = trVoice;
+          }
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+
+      function setEnabled(val) {
+        enabled = !!val;
+        try { localStorage.setItem("karmana_ai_sound", enabled ? "1" : "0"); } catch (e) {}
+        if (!enabled && "speechSynthesis" in window) {
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+        }
+        syncButtons();
+      }
+      function toggle() {
+        setEnabled(!enabled);
+        if (enabled) click();
+      }
+      function isEnabled() { return enabled; }
+
+      function syncButtons() {
+        const bBoot = document.getElementById("aiBootSoundToggle");
+        const bMute = document.getElementById("aiBtnMute");
+        if (bBoot) bBoot.textContent = enabled ? "🔊 Ovoz: Yoqilgan" : "🔇 Ovoz: O'chiq";
+        if (bMute) bMute.textContent = enabled ? "🔊" : "🔇";
+      }
+
+      return { boot, click, correct, wrong, celebrate, speak, setEnabled, toggle, isEnabled, syncButtons };
+    })();
+
+    let _aiMoodTimer = null;
+    function setAiRobotMood(mood, ms) {
+      const fab = document.getElementById("aiRobotFab");
+      if (!fab) return;
+      fab.classList.remove("ai-mood-happy", "ai-mood-oops", "ai-mood-thinking", "ai-mood-celebrate", "ai-excited");
+      if (mood && mood !== "idle") {
+        void fab.offsetWidth;
+        fab.classList.add("ai-mood-" + mood);
+      }
+      if (_aiMoodTimer) clearTimeout(_aiMoodTimer);
+      if (ms && ms > 0) {
+        _aiMoodTimer = setTimeout(() => {
+          fab.classList.remove("ai-mood-happy", "ai-mood-oops", "ai-mood-thinking", "ai-mood-celebrate");
+        }, ms);
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      setTimeout(() => {
+        try {
+          aiSoundEngine.syncButtons();
+
+          // 3D parallax tilt for Hero Robot (mouse, touch, and phone gyroscope)
+          const tiltEl = document.getElementById("aiHoloTilt");
+          const applyTilt = (nx, ny) => {
+            if (!tiltEl) return;
+            const ry = (nx * 20).toFixed(1);
+            const rx = (-ny * 16).toFixed(1);
+            tiltEl.style.transform = "rotateY(" + ry + "deg) rotateX(" + rx + "deg)";
+          };
+          window.addEventListener("mousemove", (e) => {
+            applyTilt((e.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2, (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2);
+          }, { passive: true });
+          window.addEventListener("deviceorientation", (e) => {
+            if (typeof e.gamma === "number" && typeof e.beta === "number") {
+              applyTilt(Math.max(-1, Math.min(1, e.gamma / 30)), Math.max(-1, Math.min(1, (e.beta - 45) / 30)));
+            }
+          }, { passive: true });
+
+          const bootSoundBtn = document.getElementById("aiBootSoundToggle");
+          if (bootSoundBtn) bootSoundBtn.addEventListener("click", () => aiSoundEngine.toggle());
+
+          const muteBtn = document.getElementById("aiBtnMute");
+          if (muteBtn) muteBtn.addEventListener("click", () => aiSoundEngine.toggle());
+
+          const speakBtn = document.getElementById("aiBtnSpeak");
+          if (speakBtn) {
+            speakBtn.addEventListener("click", () => {
+              const speechEl = document.getElementById("aiRobotSpeech");
+              const msg = (speechEl && speechEl.textContent) || AI_ROBOT_I18N[_aiCurrentLang()].greeting;
+              aiSoundEngine.click();
+              aiSoundEngine.speak(msg);
+              setAiRobotMood("happy", 1200);
+            });
+          }
+
+          // Unlock audio + speak welcome greeting on Enter click
+          const enterBtn = document.getElementById("aiBootEnterBtn");
+          if (enterBtn) {
+            enterBtn.addEventListener("click", () => {
+              aiSoundEngine.boot();
+              setTimeout(() => aiSoundEngine.speak(AI_ROBOT_I18N[_aiCurrentLang()].greeting), 260);
+              setAiRobotMood("happy", 1400);
+            });
+          }
+
+          // Sound + voice reaction on FAB click, Tip, Replay, Confetti
+          const fab = document.getElementById("aiRobotFab");
+          if (fab) fab.addEventListener("click", () => aiSoundEngine.click());
+          const tipBtn = document.getElementById("aiBtnTip");
+          if (tipBtn) tipBtn.addEventListener("click", () => {
+            aiSoundEngine.click();
+            setAiRobotMood("thinking", 1300);
+            setTimeout(() => {
+              const speechEl = document.getElementById("aiRobotSpeech");
+              if (speechEl && speechEl.textContent) aiSoundEngine.speak(speechEl.textContent);
+            }, 300);
+          });
+          const replayBtn = document.getElementById("aiBtnReplay");
+          if (replayBtn) replayBtn.addEventListener("click", () => aiSoundEngine.boot());
+          const confettiBtn = document.getElementById("aiBtnConfetti");
+          if (confettiBtn) confettiBtn.addEventListener("click", () => {
+            aiSoundEngine.celebrate();
+            setAiRobotMood("celebrate", 2600);
+          });
+
+          // Live sound & mood reactions on test option clicks and finish buttons
+          document.addEventListener("click", (e) => {
+            const btn = e.target && e.target.closest ? e.target.closest("button") : null;
+            if (!btn) return;
+            const id = (btn.id || "").toLowerCase();
+            if (id.includes("finish") || id.includes("submit")) {
+              aiSoundEngine.celebrate();
+              setAiRobotMood("celebrate", 3200);
+              aiSoundEngine.speak(AI_ROBOT_I18N[_aiCurrentLang()].finishCelebration);
+            } else if (btn.classList && btn.classList.contains("option-card")) {
+              aiSoundEngine.click();
+              setAiRobotMood("thinking", 700);
+            }
+          }, true);
+        } catch (err) {}
+      }, 90);
+    });
+
   </script>
 </body>
 </html>
@@ -7687,10 +8864,48 @@ async def prompt_registration(message: Message, state: FSMContext, lang: str = "
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
-    await message.answer(
-        "🌐 Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык / Dil seçin:",
-        reply_markup=language_select_keyboard(),
-    )
+    frames = [
+        (
+            "🤖 <b>Zuhra AI · Tizim ishga tushmoqda...</b>\n"
+            "<code>[███░░░░░░░] 30%</code> · Neyron yadro faollashmoqda ✨"
+        ),
+        (
+            "🤖⚡ <b>Zuhra AI · Ta'lim moduli ulandi</b>\n"
+            "<code>[███████░░░] 75%</code> · 6 til va 33 maktab bazasi tayyor 🚀"
+        ),
+        (
+            "🤖✨ <b>Zuhra AI tayyor!</b>\n"
+            "<code>[██████████] 100%</code> · Karmana Tumani Ta'lim Sifati Platformasi — 2026\n\n"
+            "🌐 Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык / Dil seçin:"
+        ),
+    ]
+    boot_msg = None
+    try:
+        boot_msg = await message.answer(frames[0], parse_mode="HTML")
+        await asyncio.sleep(0.32)
+        await boot_msg.edit_text(frames[1], parse_mode="HTML")
+        await asyncio.sleep(0.32)
+        await boot_msg.edit_text(
+            frames[2],
+            reply_markup=language_select_keyboard(),
+            parse_mode="HTML",
+        )
+    except Exception:
+        if boot_msg is None:
+            await message.answer(
+                frames[2],
+                reply_markup=language_select_keyboard(),
+                parse_mode="HTML",
+            )
+        else:
+            try:
+                await boot_msg.edit_reply_markup(reply_markup=language_select_keyboard())
+            except Exception:
+                await message.answer(
+                    frames[2],
+                    reply_markup=language_select_keyboard(),
+                    parse_mode="HTML",
+                )
 
 
 @router.callback_query(F.data == "open_lang_picker")
