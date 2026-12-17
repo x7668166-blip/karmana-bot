@@ -35,12 +35,13 @@ DATA_FILE = Path(os.environ.get("DATA_FILE", "karmana_data_store.json"))
 # Ma'lumotlarni xotirada va JSON faylda saqlash
 registered_users: dict[int, dict] = {}
 test_results: list[dict] = []
+used_question_signatures: set[str] = set()
 authenticated_admins: set[int] = set(ADMIN_IDS)
 bot_instance: Bot | None = None
 
 
 def load_data_store() -> None:
-    global registered_users, test_results
+    global registered_users, test_results, used_question_signatures
     if not DATA_FILE.exists():
         return
     try:
@@ -50,10 +51,14 @@ def load_data_store() -> None:
         results_raw = raw.get("test_results", [])
         if isinstance(results_raw, list):
             test_results = results_raw
+        used_raw = raw.get("used_question_signatures", [])
+        if isinstance(used_raw, list):
+            used_question_signatures = {str(x) for x in used_raw if x}
         logging.info(
-            "Ma'lumotlar bazasi yuklandi: %d foydalanuvchi, %d test natijasi.",
+            "Ma'lumotlar bazasi yuklandi: %d foydalanuvchi, %d test natijasi, %d band savol imzosi.",
             len(registered_users),
             len(test_results),
+            len(used_question_signatures),
         )
     except Exception as exc:
         logging.warning("Ma'lumotlar bazasini o'qishda xatolik: %s", exc)
@@ -61,9 +66,12 @@ def load_data_store() -> None:
 
 def save_data_store() -> None:
     try:
+        # Eng so'nggi 25000 tagacha band savol imzosini saqlaymiz
+        used_list = list(used_question_signatures)[-25000:]
         payload = {
             "registered_users": {str(k): v for k, v in registered_users.items()},
             "test_results": test_results[:2000],
+            "used_question_signatures": used_list,
         }
         DATA_FILE.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -2237,22 +2245,51 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       };
     }
 
+    let globalUsedSignaturesCache = new Set();
+
     function getSeenSignaturesSet() {
+      const merged = new Set(globalUsedSignaturesCache);
       try {
-        return new Set(JSON.parse(localStorage.getItem(STORAGE_KEYS.SEEN_SIGS) || "[]"));
-      } catch (err) {
-        return new Set();
-      }
+        const local = JSON.parse(localStorage.getItem(STORAGE_KEYS.SEEN_SIGS) || "[]");
+        if (Array.isArray(local)) local.forEach(s => merged.add(String(s)));
+      } catch (err) {}
+      return merged;
+    }
+
+    async function syncGlobalUsedSignaturesFromServer() {
+      try {
+        const res = await fetch("/api/questions/used");
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.signatures)) {
+            data.signatures.forEach(s => globalUsedSignaturesCache.add(String(s)));
+          }
+        }
+      } catch (err) {}
+      return getSeenSignaturesSet();
     }
 
     function recordSeenSignatures(questions) {
+      const batch = [];
       try {
-        const seen = getSeenSignaturesSet();
+        const localSeen = new Set(JSON.parse(localStorage.getItem(STORAGE_KEYS.SEEN_SIGS) || "[]"));
         questions.forEach(q => {
-          if (q.signature) seen.add(q.signature);
+          if (q.signature) {
+            const sig = String(q.signature);
+            localSeen.add(sig);
+            globalUsedSignaturesCache.add(sig);
+            batch.push(sig);
+          }
         });
-        localStorage.setItem(STORAGE_KEYS.SEEN_SIGS, JSON.stringify(Array.from(seen).slice(-2000)));
+        localStorage.setItem(STORAGE_KEYS.SEEN_SIGS, JSON.stringify(Array.from(localSeen).slice(-5000)));
       } catch (err) {}
+      if (batch.length > 0) {
+        fetch("/api/questions/reserve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ signatures: batch })
+        }).catch(() => {});
+      }
     }
 
     function buildCoupledVisualQuestion(subject, difficulty, pts, isStaffMode, stageBlock) {
@@ -2394,377 +2431,851 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       };
     }
 
+    // 11-SINF / DTM / BBA DARAJASIDAGI KO'P BOSQICHLI VA TABAQALASHTIRILGAN SAVOLLAR BAZASI
+    // Avval ASOSIY BLOK fanlari (Ona tili va adabiyot, Matematika, Tarix), so'ng TANLOV fanlari.
     const SUBJECT_SHABLONLAR = {
       "Matematika": [
+        // 1. Oddiy: chiziqli / kvadrat tenglama va progressiya
         () => {
-          const a = randInt(2, 6), b = randInt(1, 8), x0 = randInt(1, 4);
-          const ans = 2 * a * x0 + b;
+          const a1 = randInt(4, 15), d = randInt(3, 9), n = randInt(10, 22);
+          const an = a1 + (n - 1) * d;
+          const sn = ((a1 + an) * n) / 2;
           return {
-            topic: "Hosila va urinma",
-            text: `f(x) = ${a}x² + ${b}x − 3 funksiya grafigiga x₀ = ${x0} nuqtada o'tkazilgan urinmaning burchak koeffitsiyentini toping.`,
-            ans: `${ans}`,
-            wrong: [`${a * x0 * x0 + b * x0}`, `${2 * a * x0}`, `${ans + a}`],
-            exp: `f'(x) = ${2 * a}x + ${b}. x₀ = ${x0} da f'(${x0}) = ${2 * a}·${x0} + ${b} = ${ans}.`
+            level: "Oddiy", topic: "Arifmetik progressiya yig'indisi",
+            text: `Arifmetik progressiyada a₁ = ${a1} va ayirma d = ${d}. Uning dastlabki ${n} ta hadi yig'indisi (S_${n}) ni toping.`,
+            ans: `${sn}`, wrong: [`${an}`, `${sn + d * n}`, `${sn - a1 * 2}`],
+            exp: `a_${n} = ${a1} + ${n - 1}·${d} = ${an}. S_${n} = (${a1} + ${an})·${n}/2 = ${sn}.`
           };
         },
         () => {
-          const a1 = randInt(3, 12), d = randInt(2, 7), n = randInt(6, 14);
-          const ans = a1 + (n - 1) * d;
+          const a = randInt(2, 7), b = randInt(3, 12), c = randInt(5, 25);
+          const k = randInt(12, 45);
+          const pct = pickOne([15, 20, 25, 30, 40]);
+          const orig = k * 20;
+          const inc = Math.round(orig * (1 + pct / 100));
+          const dec = Math.round(inc * (1 - pct / 100));
           return {
-            topic: "Arifmetik progressiya",
-            text: `Arifmetik progressiyada a₁ = ${a1} va ayirmasi d = ${d} bo'lsa, uning ${n}-hadini toping.`,
-            ans: `${ans}`,
-            wrong: [`${a1 + n * d}`, `${a1 * n + d}`, `${ans - d}`],
-            exp: `aₙ = a₁ + (n − 1)d = ${a1} + (${n} − 1)·${d} = ${ans}.`
+            level: "Oddiy", topic: "Foizlar va ketma-ket o'zgarish",
+            text: `Mahsulot narxi ${orig} ming so'm edi. Avval ${pct}% ga oshirilib, so'ng yangi narx ${pct}% ga tushirildi. Yakuniy narxni (ming so'm) toping.`,
+            ans: `${dec}`, wrong: [`${orig}`, `${inc}`, `${orig - pct * 2}`],
+            exp: `Oshgach: ${inc}. Tushgach: ${inc} · (1 − ${pct}/100) = ${dec} ming so'm.`
+          };
+        },
+        // 2. O'rta: logarifm, trigonometriya, Viyet, hosila
+        () => {
+          const base = pickOne([2, 3, 5]);
+          const p1 = randInt(2, 5), p2 = randInt(1, 3);
+          const x = Math.pow(base, p1), y = Math.pow(base, p2);
+          const ans = p1 + p2 - 1;
+          return {
+            level: "O'rta", topic: "Logarifmik ifodalar",
+            text: `log_${base}(${x}) + log_${base}(${y}) − log_${base}(${base}) ifodaning qiymatini hisoblang.`,
+            ans: `${ans}`, wrong: [`${p1 + p2}`, `${p1 * p2}`, `${Math.abs(p1 - p2)}`],
+            exp: `log_${base}(${x})=${p1}, log_${base}(${y})=${p2}, log_${base}(${base})=1 ⇒ ${p1}+${p2}−1 = ${ans}.`
           };
         },
         () => {
-          const b1 = randInt(2, 5), q = randInt(2, 3), n = randInt(3, 5);
-          const ans = b1 * Math.pow(q, n - 1);
+          const k = randInt(2, 6), x0 = randInt(1, 4), b = randInt(1, 9);
+          const y0 = k * x0 * x0 + b * x0 - 4;
+          const m = 2 * k * x0 + b;
+          const sum = y0 + m;
           return {
-            topic: "Geometrik progressiya",
-            text: `Geometrik progressiyaning birinchi hadi b₁ = ${b1} va maxraji q = ${q} bo'lsa, ${n}-hadini aniqlang.`,
-            ans: `${ans}`,
-            wrong: [`${b1 * Math.pow(q, n)}`, `${b1 + (n - 1) * q}`, `${ans + q}`],
-            exp: `bₙ = b₁ · q^(n−1) = ${b1} · ${q}^${n - 1} = ${ans}.`
+            level: "O'rta", topic: "Hosila va urinma tenglamasi",
+            text: `f(x) = ${k}x² + ${b}x − 4 funksiyaga x₀ = ${x0} nuqtada urinma o'tkazilgan. f(x₀) + f'(x₀) qiymatini toping.`,
+            ans: `${sum}`, wrong: [`${m}`, `${y0}`, `${sum + k}`],
+            exp: `f(${x0}) = ${y0}, f'(${x0}) = 2·${k}·${x0} + ${b} = ${m}. Yig'indi = ${sum}.`
           };
         },
         () => {
-          const x1 = randInt(2, 6), x2 = x1 + randInt(2, 5);
+          const x1 = randInt(2, 7), x2 = x1 + randInt(2, 6);
           const b = -(x1 + x2), c = x1 * x2;
-          const sumSq = x1 * x1 + x2 * x2;
+          const ans = x1 * x1 * x2 + x1 * x2 * x2;
           return {
-            topic: "Kvadrat tenglama va Viyet teoremasi",
-            text: `x² ${b >= 0 ? "+" + b : b}x + ${c} = 0 tenglama ildizlari x₁ va x₂ ning kvadratlari yig'indisi (x₁² + x₂²) ni toping.`,
-            ans: `${sumSq}`,
-            wrong: [`${x1 + x2}`, `${c}`, `${sumSq + 4}`],
-            exp: `x₁ + x₂ = ${-b}, x₁·x₂ = ${c}. x₁² + x₂² = (x₁+x₂)² − 2x₁x₂ = ${(-b) * (-b)} − ${2 * c} = ${sumSq}.`
+            level: "O'rta", topic: "Viyet teoremasi (kubik kombinatsiya)",
+            text: `x² ${b}x + ${c} = 0 tenglamaning ildizlari x₁ va x₂ bo'lsa, x₁²x₂ + x₁x₂² qiymatini toping.`,
+            ans: `${ans}`, wrong: [`${x1 * x2}`, `${(x1 + x2) * 2}`, `${ans + c}`],
+            exp: `x₁+x₂ = ${-b}, x₁x₂ = ${c}. x₁x₂(x₁+x₂) = ${c}·${-b} = ${ans}.`
           };
         },
         () => {
-          const katet1 = randInt(3, 8), katet2 = katet1 + randInt(2, 6);
-          const area = (katet1 * katet2) / 2;
+          const num = pickOne([1, 2, 3, 4]);
+          const q = pickOne([
+            { txt: `2·sin²(${num}x) + 2·cos²(${num}x) + ${num + 3}`, ans: `${num + 5}`, exp: "sin²α + cos²α = 1 ⇒ 2·1 + " + (num + 3) + " = " + (num + 5) },
+            { txt: `tg(45°) + ${num}·cos(60°)·2`, ans: `${num + 1}`, exp: "tg45° = 1, cos60° = 0.5 ⇒ 1 + " + num + " = " + (num + 1) },
+            { txt: `${num * 2}·sin(30°) + cos(0°) + ${num}`, ans: `${num * 2 + 1}`, exp: "sin30° = 0.5, cos0° = 1 ⇒ " + num + " + 1 + " + num + " = " + (num * 2 + 1) }
+          ]);
           return {
-            topic: "Geometriya · To'g'ri burchakli uchburchak",
-            text: `To'g'ri burchakli uchburchakning katetlari ${katet1} sm va ${katet2} sm. Uning yuzini (sm²) hisoblang.`,
-            ans: `${area} sm²`,
-            wrong: [`${katet1 * katet2} sm²`, `${katet1 + katet2} sm²`, `${area + 5} sm²`],
-            exp: `S = (a · b) / 2 = (${katet1} · ${katet2}) / 2 = ${area} sm².`
+            level: "O'rta", topic: "Trigonometriya",
+            text: `Ifodaning qiymatini toping: ${q.txt}.`,
+            ans: q.ans, wrong: [`${Number(q.ans) + 2}`, `${Number(q.ans) - 1}`, `${Number(q.ans) * 2}`],
+            exp: q.exp
           };
-        }
-      ],
-      "Fizika": [
+        },
+        // 3. Murakkab: integral, kombinatorika, geometriya/stereometriya, parametrli tenglama
         () => {
-          const m = randInt(2, 8), v = randInt(3, 12);
-          const ek = 0.5 * m * v * v;
+          const a = randInt(1, 3), b = randInt(2, 5), d = randInt(1, 4);
+          // ∫_0^b (3ax² + 2dx) dx = ab³ + db²
+          const val = a * b * b * b + d * b * b;
           return {
-            topic: "Mexanika · Kinetik energiya",
-            text: `Massasi ${m} kg va tezligi ${v} m/s bo'lgan jismning kinetik energiyasini (J) toping.`,
-            ans: `${ek} J`,
-            wrong: [`${m * v} J`, `${m * v * v} J`, `${ek + 12} J`],
-            exp: `E_k = mv² / 2 = (${m} · ${v}²) / 2 = ${ek} J.`
+            level: "Murakkab", topic: "Aniq integral",
+            text: `∫₀^${b} (${3 * a}x² + ${2 * d}x) dx aniq integralning qiymatini hisoblang.`,
+            ans: `${val}`, wrong: [`${val + b * b}`, `${3 * a * b * b + 2 * d * b}`, `${Math.round(val / 2)}`],
+            exp: `Boshlang'ich funksiya F(x) = ${a}x³ + ${d}x². F(${b}) − F(0) = ${a}·${b}³ + ${d}·${b}² = ${val}.`
           };
         },
         () => {
-          const u = randInt(12, 36), r = randInt(2, 6);
-          const i = +(u / r).toFixed(1);
+          const n = randInt(6, 10), k = randInt(2, 3);
+          const fact = x => { let r = 1; for (let i = 2; i <= x; i++) r *= i; return r; };
+          const comb = fact(n) / (fact(k) * fact(n - k));
           return {
-            topic: "Elektrodinamika · Om qonuni",
-            text: `Qarshiligi ${r} Ω bo'lgan o'tkazgichga ${u} V kuchlanish berilganda, undan o'tadigan tok kuchini (A) aniqlang.`,
-            ans: `${i} A`,
-            wrong: [`${u * r} A`, `${+(r / u).toFixed(2)} A`, `${+(i + 1.5).toFixed(1)} A`],
-            exp: `I = U / R = ${u} / ${r} = ${i} A.`
+            level: "Murakkab", topic: "Kombinatorika (C_n^k)",
+            text: `Sinfda ${n} nafar nomzod bor. Ulardan tartibsiz ravishda ${k} nafar vakilni nechta usulda tanlash mumkin?`,
+            ans: `${comb}`, wrong: [`${comb * k}`, `${n * k}`, `${comb + n}`],
+            exp: `C(${n},${k}) = ${n}! / (${k}!·${n - k}!) = ${comb}.`
           };
         },
         () => {
-          const s = randInt(60, 180), t = randInt(3, 9);
-          const v = +(s / t).toFixed(1);
+          const r = randInt(3, 8), h = randInt(5, 12);
+          const volCoeff = r * r * h; // V = π r² h
           return {
-            topic: "Kinematika · Tezlik",
-            text: `Avtomobil ${s} km yo'lni ${t} soatda bosib o'tdi. Uning o'rtacha tezligini (km/soat) toping.`,
-            ans: `${v} km/soat`,
-            wrong: [`${s * t} km/soat`, `${+(t / s).toFixed(2)} km/soat`, `${+(v + 5).toFixed(1)} km/soat`],
-            exp: `v = S / t = ${s} / ${t} = ${v} km/soat.`
+            level: "Murakkab", topic: "Stereometriya · Silindr",
+            text: `Asosining radiusi R = ${r} sm, balandligi H = ${h} sm bo'lgan silindrning hajmini (V/π ko'rinishida, sm³) toping.`,
+            ans: `${volCoeff}`, wrong: [`${2 * r * h}`, `${Math.round(volCoeff / 3)}`, `${volCoeff + r * r}`],
+            exp: `V = πR²H = π·${r}²·${h} = ${volCoeff}π ⇒ V/π = ${volCoeff}.`
           };
         },
         () => {
-          const f = randInt(15, 45), d = randInt(2, 7);
-          const a = f * d;
+          const m = randInt(2, 6);
+          // x² - 2mx + (m² - 1) = 0 -> diskriminant > 0; k = 2m
+          const b1 = randInt(2, 5), q = randInt(2, 3);
+          const s4 = b1 * (Math.pow(q, 4) - 1) / (q - 1);
           return {
-            topic: "Mexanik ish",
-            text: `${f} N o'zgarmas kuch ta'sirida jism kuch yo'nalishida ${d} m ko'chdi. Bajarilgan ishni (J) hisoblang.`,
-            ans: `${a} J`,
-            wrong: [`${+(f / d).toFixed(1)} J`, `${f + d} J`, `${a + 10} J`],
-            exp: `A = F · S = ${f} · ${d} = ${a} J.`
+            level: "Murakkab", topic: "Geometrik progressiya (S₄)",
+            text: `Geometrik progressiyada b₁ = ${b1}, maxraj q = ${q}. Dastlabki 4 ta hadi yig'indisini (S₄) toping.`,
+            ans: `${s4}`, wrong: [`${b1 * Math.pow(q, 4)}`, `${s4 - b1}`, `${s4 + b1 * q}`],
+            exp: `S₄ = b₁(q⁴ − 1)/(q − 1) = ${b1}·(${Math.pow(q, 4)} − 1)/(${q - 1}) = ${s4}.`
           };
         },
         () => {
-          const m = randInt(2, 6), h = randInt(4, 12), g = 10;
-          const ep = m * g * h;
+          const p = randInt(2, 7), r = randInt(1, 5);
+          // |x - p| = r ildizlari yig'indisi = 2p, ko'paytmasi = p² - r²
+          const prod = (p + r) * (p - r);
           return {
-            topic: "Potensial energiya",
-            text: `Massasi ${m} kg bo'lgan jism ${h} m balandlikka ko'tarildi (g = 10 m/s²). Potensial energiyasini (J) toping.`,
-            ans: `${ep} J`,
-            wrong: [`${m * h} J`, `${g * h} J`, `${ep + 20} J`],
-            exp: `E_p = mgh = ${m} · 10 · ${h} = ${ep} J.`
-          };
-        }
-      ],
-      "Kimyo": [
-        () => {
-          const mol = randInt(2, 6), mr = randInt(18, 44);
-          const mass = mol * mr;
-          return {
-            topic: "Modda miqdori va molyar massa",
-            text: `Molyar massasi ${mr} g/mol bo'lgan moddadan ${mol} mol olindi. Moddaning massasini (g) toping.`,
-            ans: `${mass} g`,
-            wrong: [`${+(mr / mol).toFixed(1)} g`, `${mol + mr} g`, `${mass + 18} g`],
-            exp: `m = ν · M = ${mol} · ${mr} = ${mass} g.`
+            level: "Murakkab", topic: "Modulli tenglama",
+            text: `|x − ${p}| = ${r} tenglamaning barcha haqiqiy ildizlari ko'paytmasini toping.`,
+            ans: `${prod}`, wrong: [`${2 * p}`, `${p * p}`, `${prod + r * 2}`],
+            exp: `Ildizlar: x₁ = ${p + r}, x₂ = ${p - r}. Ko'paytmasi = ${prod}.`
           };
         },
         () => {
-          const nu = randInt(2, 5);
-          const vol = +(nu * 22.4).toFixed(1);
+          const red = randInt(3, 7), blue = randInt(4, 9);
+          const tot = red + blue;
+          const gcd = (a, b) => b ? gcd(b, a % b) : a;
+          const g = gcd(red, tot);
           return {
-            topic: "Gazlarning molyar hajmi",
-            text: `Normal sharoitda (n.sh.) ${nu} mol gaz qanday hajmni (l) egallaydi (Vₘ = 22,4 l/mol)?`,
-            ans: `${vol} l`,
-            wrong: [`${+(22.4 / nu).toFixed(1)} l`, `${nu * 24} l`, `${+(vol + 11.2).toFixed(1)} l`],
-            exp: `V = ν · Vₘ = ${nu} · 22,4 = ${vol} l.`
-          };
-        },
-        () => {
-          const solute = randInt(15, 35), water = randInt(65, 165);
-          const total = solute + water;
-          const omega = Math.round((solute / total) * 100);
-          return {
-            topic: "Eritmada moddaning massa ulushi",
-            text: `${solute} g tuz ${water} g suvda eritildi. Hosil bo'lgan eritmadagi tuzning massa ulushini (% da, butun songacha) toping.`,
-            ans: `${omega}%`,
-            wrong: [`${Math.round((solute / water) * 100)}%`, `${omega + 8}%`, `${Math.max(5, omega - 7)}%`],
-            exp: `ω = m(tuz) / (m(tuz) + m(suv)) · 100% = ${solute} / ${total} · 100% ≈ ${omega}%.`
-          };
-        },
-        () => {
-          const proton = randInt(6, 20), neutron = randInt(6, 22);
-          const massNum = proton + neutron;
-          return {
-            topic: "Atom tuzilishi",
-            text: `Atom yadrosida ${proton} ta proton va ${neutron} ta neytron mavjud. Massaviy sonini toping.`,
-            ans: `${massNum}`,
-            wrong: [`${Math.abs(proton - neutron)}`, `${proton}`, `${massNum + 2}`],
-            exp: `A = Z + N = ${proton} + ${neutron} = ${massNum}.`
-          };
-        }
-      ],
-      "Biologiya": [
-        () => {
-          const aa = randInt(30, 90);
-          return {
-            topic: "Molekulyar biologiya · Oqsil sintezi",
-            text: `Polipeptid zanjiri ${aa} ta aminokislotadan iborat bo'lsa, uni kodlovchi i-RNK dagi nukleotidlar tripletlari (kodonlar) sonini toping.`,
-            ans: `${aa} ta`,
-            wrong: [`${aa * 3} ta`, `${aa * 2} ta`, `${Math.round(aa / 2)} ta`],
-            exp: `1 ta aminokislotani 1 ta kodon (3 ta nukleotid) kodlaydi, shuning uchun ${aa} ta kodon zarur.`
-          };
-        },
-        () => {
-          const n = randInt(12, 36);
-          const twoN = 2 * n;
-          return {
-            topic: "Sitologiya va genetika",
-            text: `Gaploid to'plamda xromosomalar soni n = ${n} bo'lsa, somatik hujayradagi diploid xromosomalar (2n) sonini aniqlang.`,
-            ans: `${twoN} ta`,
-            wrong: [`${n} ta`, `${Math.round(n / 2)} ta`, `${twoN + 4} ta`],
-            exp: `2n = 2 · ${n} = ${twoN} ta xromosoma.`
-          };
-        },
-        () => {
-          const mito = randInt(4, 15), atpPerM = randInt(28, 36);
-          const totalAtp = mito * atpPerM;
-          return {
-            topic: "Energetik almashinuv",
-            text: `Hujayrada ${mito} ta mitoxondriya mavjud bo'lib, har biri shartli ${atpPerM} ta ATF molekulasini sintezlasa, jami ATF sonini toping.`,
-            ans: `${totalAtp} ta`,
-            wrong: [`${mito + atpPerM} ta`, `${totalAtp - atpPerM} ta`, `${totalAtp + 20} ta`],
-            exp: `Jami = ${mito} · ${atpPerM} = ${totalAtp} ta ATF.`
+            level: "Murakkab", topic: "Ehtimollar nazariyasi",
+            text: `Qutida ${red} ta qizil va ${blue} ta ko'k shar bor. Tasodifiy olingan 1 ta sharning qizil bo'lish ehtimolini qisqarmas kasr ko'rinishida toping.`,
+            ans: `${red / g}/${tot / g}`, wrong: [`${blue / gcd(blue, tot)}/${tot / gcd(blue, tot)}`, `${red}/${blue}`, `1/${tot}`],
+            exp: `P = ${red} / (${red} + ${blue}) = ${red}/${tot} = ${red / g}/${tot / g}.`
           };
         }
       ],
       "Ona tili va adabiyot": [
         () => {
-          const pair = pickOne([
-            { word: "farzand", type: "ot", exp: "\"Farzand\" — narsa-buyum nomini bildiruvchi ot turkumidagi so'z." },
-            { word: "tezda", type: "ravish", exp: "\"Tezda\" — harakatning bajarilish holatini bildiruvchi ravish." },
-            { word: "yashil", type: "sifat", exp: "\"Yashil\" — rang-tus bildiruvchi sifat turkumidagi so'z." },
-            { word: "o'qimoq", type: "fe'l", exp: "\"O'qimoq\" — harakatni bildiruvchi fe'l." }
+          const item = pickOne([
+            { w: "boshqargan", t: "sifatdosh (fe'l shakli)" },
+            { w: "kulib", t: "ravishdosh (fe'l shakli)" },
+            { w: "o'qish", t: "harakat nomi (fe'l shakli)" },
+            { w: "mehnatsevar", t: "yasama sifat" },
+            { w: "bilimdon", t: "yasama sifat" },
+            { w: "donolik", t: "mavhum ot" },
+            { w: "ezgulik", t: "mavhum ot" },
+            { w: "birdan", t: "holat ravishi" },
+            { w: "darhol", t: "payt ravishi" },
+            { w: "avval", t: "payt ravishi" },
+            { w: "tushunmoq", t: "o'timli fe'l" },
+            { w: "kuzatmoq", t: "o'timli fe'l" },
+            { w: "albatta", t: "modal so'z" },
+            { w: "balki", t: "modal so'z" },
+            { w: "uchun", t: "ko'makchi" },
+            { w: "sayin", t: "ko'makchi" },
+            { w: "hatto", t: "yuklama" },
+            { w: "faqat", t: "yuklama" },
+            { w: "sharaq-shuruq", t: "taqlid so'z" },
+            { w: "qirs-qirs", t: "taqlid so'z" }
           ]);
           return {
-            topic: "Morfologiya · So'z turkumlari",
-            text: `"${pair.word}" so'zi qaysi so'z turkumiga mansub?`,
-            ans: pair.type,
-            wrong: shuffleCopy(["ot", "sifat", "ravish", "fe'l"]).filter(x => x !== pair.type),
-            exp: pair.exp
+            level: "Oddiy", topic: "Morfologiya va so'z turkumlari",
+            text: `"${item.w}" so'zining grammatik xususiyati to'g'ri ko'rsatilgan qatorni toping.`,
+            ans: item.t,
+            wrong: shuffleCopy(["tub ot", "modal so'z", "ko'makchi", "taqlid so'z", "yuklama", "yasama sifat", "o'timli fe'l", "mavhum ot", "payt ravishi"]).filter(x => x !== item.t).slice(0, 3),
+            exp: `"${item.w}" grammatik jihatdan ${item.t} hisoblanadi.`
           };
         },
         () => {
           const item = pickOne([
-            { ex: "Bahor keldi, gullar ochildi.", kind: "Bog'lovchisiz qo'shma gap", exp: "Ikki sodda gap ohang yordamida bog'langan — bog'lovchisiz qo'shma gap." },
-            { ex: "Kitob — bilim manbai.", kind: "Kesimi ot bilan ifodalangan sodda gap", exp: "Kesim ot so'z turkumi (manbai) bilan ifodalangan." },
-            { ex: "Dars boshlandi, lekin yomg'ir yog'madi.", kind: "Bog'lovchili qo'shma gap", exp: "\"Lekin\" zidlov bog'lovchisi yordamida bog'langan qo'shma gap." }
+            { w: "Xushxabar", ok: "qo'shma so'z qo'shib yoziladi", bad: ["Xush xabar", "Xush-xabar", "Hushxabar"] },
+            { w: "Ma'naviyat", ok: "tutuq belgisi to'g'ri qo'yilgan", bad: ["Manaviyat", "Ma'naviat", "Maanaviyat"] },
+            { w: "Muvaffaqiyat", ok: "ikki 'f' va 'q' to'g'ri", bad: ["Muvofaqiyat", "Muvaffaqiat", "Muvoffaqiyat"] },
+            { w: "Taassurot", ok: "ikki 'a' va ikki 's' to'g'ri", bad: ["Tasurot", "Taasurot", "Taassurat"] },
+            { w: "Mas'uliyat", ok: "tutuq belgisi to'g'ri qo'yilgan", bad: ["Masuliyat", "Mas'ulyat", "Massuliyat"] },
+            { w: "E'tirof", ok: "tutuq belgisi to'g'ri qo'yilgan", bad: ["Etirof", "E'tirof'", "Eterof"] },
+            { w: "Tadqiqot", ok: "'d' va 'q' harflari to'g'ri", bad: ["Tatqiqot", "Tadqiqat", "Tatqiqat"] },
+            { w: "Mutolaa", ok: "oxirida ikki 'a' to'g'ri", bad: ["Mutola", "Mutolaha", "Mutoola"] },
+            { w: "Hukumat", ok: "'h' va 'u' to'g'ri", bad: ["Xukumat", "Hukmat", "Xukmat"] },
+            { w: "Xulosa", ok: "'x' va 'u' to'g'ri", bad: ["Hulosa", "Xulasa", "Hulasa"] },
+            { w: "Sa'y-harakat", ok: "chiziqcha va tutuq belgisi to'g'ri", bad: ["Say harakat", "Sa'y harakat", "Say-xarakat"] },
+            { w: "Tabiiy", ok: "ikki 'i' to'g'ri yozilgan", bad: ["Tabiy", "Tabi'iy", "Tabiey"] },
+            { w: "Muammo", ok: "ikki 'm' to'g'ri yozilgan", bad: ["Muamo", "Muoammo", "Muammo'"] },
+            { w: "Tashkilot", ok: "asos va qo'shimcha to'g'ri", bad: ["Tashkilat", "Tashqilot", "Toshkilot"] },
+            { w: "Adabiyotshunos", ok: "qo'shib yozilishi to'g'ri", bad: ["Adabiyot shunos", "Adabiotshunos", "Adabiyot-shunos"] }
           ]);
           return {
-            topic: "Sintaksis · Gap turlari",
-            text: `"${item.ex}" gapi sintaktik jihatdan qanday gap hisoblanadi?`,
-            ans: item.kind,
-            wrong: [
-              "Bir bosh bo'lakli shaxssiz gap",
-              "Undalma qatnashgan sodda gap",
-              "Kirish so'zli sodda gap"
-            ].filter(x => x !== item.kind).slice(0, 3),
-            exp: item.exp
+            level: "Oddiy", topic: "Imlo qoidalari (DTM)",
+            text: `Adabiy imlo me'yoriga ko'ra qaysi variant to'g'ri yozilgan?`,
+            ans: `${item.w} (${item.ok})`,
+            wrong: item.bad.map(b => `${b}`),
+            exp: `O'zbek adabiy tili imlo qoidasiga ko'ra "${item.w}" shakli to'g'ri: ${item.ok}.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { ex: "O'qituvchining so'zlari hammani o'ylantirib qo'ydi.", target: "O'qituvchining", ans: "Qaratqichli aniqlovchi" },
+            { ex: "Bog'dagi gullar ifor taratmoqda.", target: "Bog'dagi", ans: "Sifatlovchi aniqlovchi" },
+            { ex: "U kitobni mehr bilan o'qidi.", target: "mehr bilan", ans: "Ravish holi" },
+            { ex: "Karmana tumanidan kelgan o'quvchilar g'olib bo'ldi.", target: "Karmana tumanidan kelgan", ans: "Sifatlovchi aniqlovchi (o'ram)" },
+            { ex: "Ertaga barcha maktablarda yakuniy sinov boshlanadi.", target: "Ertaga", ans: "Payt holi" },
+            { ex: "Yangi bino shahar markazida qad rostladi.", target: "shahar markazida", ans: "O'rin holi" },
+            { ex: "Ustoz, bu masalani yana bir bor tushuntiring.", target: "Ustoz", ans: "Undalma (gap bo'lagi emas)" },
+            { ex: "Shubhasiz, bu qaror ta'lim sifatini oshiradi.", target: "Shubhasiz", ans: "Kirish so'z (gap bo'lagi emas)" },
+            { ex: "Biz kelajagimiz uchun bilimli bo'lishimiz kerak.", target: "kelajagimiz uchun", ans: "Maqsad holi" },
+            { ex: "Kitobni ehtiyotkorlik bilan javonga qo'ydi.", target: "Kitobni", ans: "Vositasiz to'ldiruvchi" }
+          ]);
+          return {
+            level: "O'rta", topic: "Sintaksis · Gap bo'laklari",
+            text: `"${item.ex}" gapida "${item.target}" birligi qanday sintaktik vazifada kelgan?`,
+            ans: item.ans,
+            wrong: shuffleCopy(["Kesim", "Ega", "Vositasiz to'ldiruvchi", "Ravish holi", "Payt holi", "O'rin holi", "Qaratqichli aniqlovchi", "Undalma (gap bo'lagi emas)"]).filter(x => x !== item.ans).slice(0, 3),
+            exp: `"${item.target}" gapda "${item.ans}" vazifasini bajaradi.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { ex: "Kimki mehnat qilsa, u albatta muvaffaqiyatga erishadi.", ans: "Ega ergash gapli qo'shma gap" },
+            { ex: "Qor yog'gani uchun yo'llar sirpanchiq edi.", ans: "Sabab ergash gapli qo'shma gap" },
+            { ex: "Agar vaqtida boshlasak, loyihani bugun tugatamiz.", ans: "Shart ergash gapli qo'shma gap" },
+            { ex: "Quyosh botgach, atrof salqinlashdi.", ans: "Payt ergash gapli qo'shma gap" },
+            { ex: "Shunday kitob o'qidimki, undan katta taassurot oldim.", ans: "Aniqlovchi/natija ergash gapli qo'shma gap" },
+            { ex: "U juda tez ishladi, biroq sifatni pasaytirmadi.", ans: "Zidlov bog'lovchili qo'shma gap" },
+            { ex: "Bahor keldi, daraxtlar gulladi, qushlar sayradi.", ans: "Bog'lovchisiz qo'shma gap" },
+            { ex: "O'quvchilar tayyor bo'lsin deb, darsliklar erta tarqatildi.", ans: "Maqsad ergash gapli qo'shma gap" },
+            { ex: "Qancha ko'p o'qisang, shuncha chuqur fikrlaysan.", ans: "O'lchov-daraja/shart ergash gapli qo'shma gap" },
+            { ex: "Qayerda birlik bo'lsa, o'sha yerda baraka bo'ladi.", ans: "O'rin ergash gapli qo'shma gap" }
+          ]);
+          return {
+            level: "O'rta", topic: "Qo'shma gap turlari",
+            text: `"${item.ex}" gapining sintaktik turini aniqlang.`,
+            ans: item.ans,
+            wrong: shuffleCopy(["Bog'lovchisiz qo'shma gap", "Atov gap", "Shaxssiz sodda gap", "Zidlov bog'lovchili qo'shma gap", "Sabab ergash gapli qo'shma gap", "Shart ergash gapli qo'shma gap"]).filter(x => x !== item.ans).slice(0, 3),
+            exp: `Bu gap tuzilishiga ko'ra: ${item.ans}.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { p: "«Qo'li gul»", m: "juda mahoratli, hunarmand inson" },
+            { p: "«Tishini tishiga qo'ymoq»", m: "sabr-bardosh bilan chidamoq" },
+            { p: "«Ko'z qirini tashlamoq»", m: "e'tibor bilan, zimdan kuzatmoq" },
+            { p: "«Yer yorilib ketgudek bo'ldi»", m: "qattiq uyalmoq, xijolat tortmoq" },
+            { p: "«Pichoq suyagiga yetmoq»", m: "toqati tamom bo'lmoq, oxirgi chegara" },
+            { p: "«Bir yoqadan bosh chiqarmoq»", m: "hamjihat, birlashib harakat qilmoq" },
+            { p: "«Yuragi orqaga tortib ketmoq»", m: "qattiq qo'rqmoq, seskanmoq" },
+            { p: "«Og'zi qulog'ida»", m: "nihoyatda xursand, mamnun" },
+            { p: "«Boshi osmonga yetmoq»", m: "cheksiz quvonmoq, g'ururlanmoq" },
+            { p: "«Suvdan quruq chiqmoq»", m: "aybdor bo'lsa ham jazodan qutulmoq" }
+          ]);
+          return {
+            level: "O'rta", topic: "Frazeologiya va ma'no ko'chishi",
+            text: `${item.p} iborasining ma'nosi qaysi javobda to'g'ri izohlangan?`,
+            ans: item.m,
+            wrong: ["qattiq charchab uxlab qolmoq", "uzoq safarga tayyorlanmoq", "jim turishni afzal ko'rmoq", "to'satdan kasal bo'lib qolmoq", "rejasiz ish boshlamoq"].filter(x => x !== item.m).slice(0, 3),
+            exp: `${item.p} iborasi "${item.m}" degan ma'noni anglatadi.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { a: "Abdulla Qodiriy", w: "«O'tkan kunlar»", note: "o'zbek romanchiligi asoschisi" },
+            { a: "Abdulla Qodiriy", w: "«Mehrobdan chayon»", note: "Qo'qon xonligi davri haqidagi roman" },
+            { a: "Cho'lpon", w: "«Kecha va kunduz»", note: "jadid adabiyotining mashhur romani" },
+            { a: "Alisher Navoiy", w: "«Xamsa»", note: "besh dostondan iborat turkiy asar (1483–1485)" },
+            { a: "Alisher Navoiy", w: "«Mahbub ul-qulub»", note: "nasriy axloqiy-falsafiy asar (1500)" },
+            { a: "Alisher Navoiy", w: "«Muhokamat ul-lug'atayn»", note: "turkiy va forsiy tillar qiyosi" },
+            { a: "Zahiriddin Muhammad Bobur", w: "«Boburnoma»", note: "memuar-tarixiy nasr durdonasi" },
+            { a: "Oybek", w: "«Navoiy»", note: "tarixiy-biografik roman" },
+            { a: "Oybek", w: "«Qutlug' qon»", note: "XX asr boshidagi ijtimoiy hayot tasviri" },
+            { a: "Pirimqul Qodirov", w: "«Yulduzli tunlar»", note: "Bobur hayoti va faoliyatiga bag'ishlangan roman" },
+            { a: "Tog'ay Murod", w: "«Otamdan qolgan dalalar»", note: "zamonaviy o'zbek nasri namunasi" },
+            { a: "Said Ahmad", w: "«Ufq»", note: "trilogiya janridagi yirik roman" },
+            { a: "Odil Yoqubov", w: "«Ulug'bek xazinasi»", note: "tarixiy roman" },
+            { a: "Abdulla Qahhor", w: "«Sarob»", note: "psixologik-ijtimoiy roman" },
+            { a: "G'afur G'ulom", w: "«Shum bola»", note: "mashhur qissa" },
+            { a: "Fitrat", w: "«Abulfayzxon»", note: "o'zbek dramaturgiyasidagi dastlabki tragediyalardan" }
+          ]);
+          return {
+            level: "Murakkab", topic: "Adabiyot tarixi va badiiy tahlil",
+            text: `${item.w} asarining muallifi va janr/mazmun tavsifi qaysi javobda to'g'ri berilgan?`,
+            ans: `${item.a} (${item.note})`,
+            wrong: ["Muhammad Yusuf (she'riy to'plam)", "Erkin Vohidov (g'azallar)", "Hamid Olimjon (doston)", "Usmon Nosir (she'r)"].filter(x => !x.includes(item.a)).slice(0, 3),
+            exp: `${item.w} — ${item.a} qalamiga mansub: ${item.note}.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { ex: "«Til — millat ko'zgusi».", ans: "Tashbeh / metafora" },
+            { ex: "«Bahor kulib kirib keldi».", ans: "Tashxis (jonlantirish)" },
+            { ex: "«Uning ovozi tog'larni titratdi».", ans: "Mubolag'a (bo'rttirish)" },
+            { ex: "«Shirin ham, achchiq ham — hayotning o'zi».", ans: "Tazod (qarama-qarshi qo'yish)" },
+            { ex: "«Ko'nglim qoldi, qo'lim qoldi yo'llarda» (omonim so'z).", ans: "Tajnis" },
+            { ex: "«Yetti o'lchab, bir kes» maqolining she'rda ishlatilishi.", ans: "Irsoli masal" },
+            { ex: "«Zulmat ortidan doim tong otar».", ans: "Tazod (antonim tushunchalar)" },
+            { ex: "«O'zbekiston — oltin vodiy, gulshan diyor».", ans: "Sifatlash (epitet)" }
+          ]);
+          return {
+            level: "Murakkab", topic: "Badiiy tasvir vositalari",
+            text: `${item.ex} misolida qaysi badiiy san'at qo'llangan?`,
+            ans: item.ans,
+            wrong: shuffleCopy(["Tajnis", "Tazod (qarama-qarshi qo'yish)", "Irsoli masal", "Mubolag'a (bo'rttirish)", "Tashxis (jonlantirish)"]).filter(x => x !== item.ans).slice(0, 3),
+            exp: `Mazkur parchada "${item.ans}" badiiy vositasi qo'llangan.`
           };
         }
       ],
       "Tarix": [
         () => {
           const fact = pickOne([
-            { y: 1991, e: "O'zbekiston Respublikasining Davlat mustaqilligi e'lon qilingan yil", exp: "O'zbekiston mustaqilligi 1991-yil 31-avgustda e'lon qilingan." },
-            { y: 1370, e: "Amir Temurning Movarounnahrda markazlashgan davlatga asos solgan yili", exp: "1370-yilda Balx qurultoyida Amir Temur oliy hukmdor deb e'lon qilingan." },
-            { y: 1992, e: "O'zbekiston Respublikasi Konstitutsiyasi qabul qilingan yil", exp: "Asosiy Qonun 1992-yil 8-dekabrda qabul qilingan." }
+            { y: 1991, e: "O'zbekiston Davlat mustaqilligining e'lon qilinishi" },
+            { y: 1992, e: "O'zbekiston Respublikasi Konstitutsiyasining qabul qilinishi" },
+            { y: 1993, e: "O'zbekistonning YUNESKOga a'zo bo'lishi / lotin yozuvi qonuni" },
+            { y: 1994, e: "Milliy valyuta — so'mning muomalaga kiritilishi" },
+            { y: 1370, e: "Amir Temurning Movarounnahrda hokimiyatga kelishi" },
+            { y: 1409, e: "Mirzo Ulug'bekning Samarqand hokimi etib tayinlanishi" },
+            { y: 1441, e: "Alisher Navoiyning tavallud yili" },
+            { y: 1483, e: "Zahiriddin Muhammad Boburning tavallud yili" },
+            { y: 1500, e: "Muhammad Shayboniyxonning Samarqandni egallashi" },
+            { y: 1526, e: "Boburning Panipat jangidan so'ng Hindistonda saltanat tuzishi" },
+            { y: 1709, e: "Qo'qon xonligining tashkil topishi" },
+            { y: 1756, e: "Muhammad Rahimxon tomonidan Buxoro amirligiga asos solinishi" },
+            { y: 1865, e: "Toshkentning chor Rossiyasi tomonidan bosib olinishi" },
+            { y: 1867, e: "Turkiston general-gubernatorligining tuzilishi" },
+            { y: 1916, e: "Turkistonda mardikorlikka olishga qarshi qo'zg'olon" },
+            { y: 1924, e: "O'rta Osiyoda milliy-hududiy chegaralanish o'tkazilishi" },
+            { y: 1989, e: "O'zbek tiliga davlat tili maqomi berilishi" }
           ]);
           return {
-            topic: "O'zbekiston tarixi · Muhim sanalar",
-            text: `${fact.y}-yil tarixiy voqealar nuqtayi nazaridan nimasi bilan ahamiyatli?`,
+            level: "Oddiy", topic: "O'zbekiston tarixi xronologiyasi",
+            text: `${fact.y}-yil qaysi muhim tarixiy voqea bilan bog'liq?`,
             ans: fact.e,
-            wrong: [
-              "Birinchi temir yo'l qurilgan yil",
-              "Buxoro xonligi tugatilgan yil",
-              "Samarqand shahri tashkil topgan yil"
-            ].filter(x => x !== fact.e),
-            exp: fact.exp
+            wrong: shuffleCopy([
+              "Buxoro amirligining tugatilishi",
+              "Xiva xonligining tashkil topishi",
+              "Temuriylar davlatining qulashi",
+              "Samarqandda birinchi universitet ochilishi",
+              "Qoraxoniylar davlatining tashkil topishi",
+              "Birinchi temir yo'lning Toshkentga yetib kelishi"
+            ]).filter(x => x !== fact.e).slice(0, 3),
+            exp: `${fact.y}-yilda: ${fact.e}.`
           };
         },
         () => {
-          const a = randInt(10, 40), b = a + randInt(15, 50);
+          const startY = randInt(1220, 1985);
+          const delta = randInt(11, 95);
+          const endY = startY + delta;
+          const century = Math.floor((startY - 1) / 100) + 1;
           return {
-            topic: "Xronologiya va asrlar",
-            text: `Agar biror tarixiy jarayon ${a}-yilda boshlanib, ${b}-yilda yakunlangan bo'lsa, u necha yil davom etgan?`,
-            ans: `${b - a} yil`,
-            wrong: [`${b + a} yil`, `${b - a + 10} yil`, `${Math.max(1, b - a - 5)} yil`],
-            exp: `Davomiyligi = ${b} − ${a} = ${b - a} yil.`
+            level: "Oddiy", topic: "Tarixiy davomiylik va asr hisobi",
+            text: `Biror tarixiy jarayon ${startY}-yildan ${endY}-yilgacha davom etgan bo'lsa, uning davomiyligi va boshlangan asri qaysi?`,
+            ans: `${delta} yil, ${century}-asr`,
+            wrong: [`${delta + 1} yil, ${century - 1}-asr`, `${delta - 2} yil, ${century + 1}-asr`, `${delta + 5} yil, ${century}-asr`],
+            exp: `${endY} − ${startY} = ${delta} yil. ${startY}-yil ${century}-asrga kiradi.`
+          };
+        },
+        () => {
+          const pair = pickOne([
+            { q: "Amir Temurning «Tuzuklar» asari davlat boshqaruvida nimani asosiy tamoyil qilib ko'rsatadi?", ans: "Adolat, qonun ustuvorligi va kuchli markazlashgan boshqaruv" },
+            { q: "Jaloliddin Manguberdining tarixiy xizmati nimada?", ans: "Mo'g'ullar bosqiniga qarshi mardonavor kurashib, jasorat timsoliga aylangani" },
+            { q: "Jadidchilik harakatining asosiy maqsadi nima edi?", ans: "Ma'rifat, yangi usul maktablari va milliy taraqqiyot orqali jamiyatni yangilash" },
+            { q: "Somoniylar davlatining poytaxti qaysi shahar bo'lgan?", ans: "Buxoro" },
+            { q: "Qaysi olim «Al-Qonun fit-tibb» (Tib qonunlari) asarini yaratgan?", ans: "Abu Ali ibn Sino" },
+            { q: "«Al-Jabr val-muqobala» asari orqali algebra faniga asos solgan alloma:", ans: "Muhammad ibn Muso al-Xorazmiy" },
+            { q: "«Qutadg'u bilig» dostonining muallifi kim?", ans: "Yusuf Xos Hojib" },
+            { q: "«Devonu lug'otit-turk» asarining muallifi kim?", ans: "Mahmud Qoshg'ariy" },
+            { q: "Buxoroning Qadimgi Yunon manbalaridagi yoki mashhur «Qubbat ul-islom» maqomi nimani anglatadi?", ans: "Islom ilm-fani va madaniyati markazi" },
+            { q: "«Hindiston» va «Geodeziya» asarlari muallifi bo'lgan buyuk qomusiy olim:", ans: "Abu Rayhon Beruniy" },
+            { q: "Ilk o'zbek bosma gazetalaridan «Oyina» jurnaliga kim asos solgan?", ans: "Mahmudxo'ja Behbudiy" },
+            { q: "«Turkiy guliston yoxud axloq» asari qaysi jadid mutafakkiriga tegishli?", ans: "Abdulla Avloniy" }
+          ]);
+          return {
+            level: "O'rta", topic: "Sabab-oqibat va shaxslar tahlili",
+            text: pair.q,
+            ans: pair.ans,
+            wrong: shuffleCopy([
+              "Faqat tashqi savdo bojlarini bekor qilish",
+              "Feodal tarqoqlikni kuchaytirish",
+              "Samarqand",
+              "Xiva",
+              "Ahmad al-Farg'oniy",
+              "Abu Nasr Forobiy"
+            ]).filter(x => x !== pair.ans).slice(0, 3),
+            exp: `To'g'ri javob: ${pair.ans}.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { e1: "1370 — Amir Temur saltanati", e2: "1409 — Ulug'bek Samarqand hokimi", diff: 39 },
+            { e1: "1441 — Alisher Navoiy tavalludi", e2: "1483 — Bobur tavalludi", diff: 42 },
+            { e1: "1709 — Qo'qon xonligi", e2: "1756 — Buxoro amirligi", diff: 47 },
+            { e1: "1865 — Toshkent bosib olinishi", e2: "1916 — mardikorlik qo'zg'oloni", diff: 51 },
+            { e1: "1924 — milliy-hududiy chegaralanish", e2: "1991 — O'zbekiston mustaqilligi", diff: 67 },
+            { e1: "1500 — Shayboniyxon Samarqandni egallashi", e2: "1526 — Boburiylar saltanati", diff: 26 },
+            { e1: "1494 — Boburning Farg'ona taxtiga chiqishi", e2: "1556 — Akbarshoh taxtga chiqishi", diff: 62 },
+            { e1: "1989 — Davlat tili qonuni", e2: "1994 — Milliy valyuta so'm", diff: 5 }
+          ]);
+          return {
+            level: "O'rta", topic: "Voqealar orasidagi xronologik farq",
+            text: `"${item.e1}" va "${item.e2}" voqealari orasidagi vaqt farqi necha yil?`,
+            ans: `${item.diff} yil`,
+            wrong: [`${item.diff + 4} yil`, `${Math.max(1, item.diff - 3)} yil`, `${item.diff + 10} yil`],
+            exp: `Ikki tarixiy sana orasidagi farq: ${item.diff} yil.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { q: "1865-yilda Toshkentning chor Rossiyasi tomonidan bosib olinishi oqibatida nima yuz berdi?", ans: "Turkiston general-gubernatorligi tashkil etilishiga zamin yaratildi (1867)" },
+            { q: "1941–1945-yillar urushi davrida O'zbekistonning front ortidagi asosiy hissasi qanday bo'ldi?", ans: "100 dan ortiq sanoat korxonalari ko'chirildi, 1,5 mln kishi evakuatsiya qilindi" },
+            { q: "XIV–XV asrlarda Temuriylar renessansining jahon ilm-faniga qo'shgan eng mashhur hissasi:", ans: "Ulug'bek rasadxonasi va «Ziji jadidi Ko'ragoniy» astronomik jadvali" },
+            { q: "Buyuk Ipak yo'lining XVI asrdan boshlab ahamiyati pasayishining asosiy sababi nima?", ans: "Buyuk geografik kashfiyotlar va dengiz savdo yo'llarining ochilishi" },
+            { q: "XX asr boshlarida Turkistonda «usuli jadid» maktablarining eski maktablardan asosiy farqi nimada edi?", ans: "Tovush usuli, dunyoviy fanlar va yangi darsliklar joriy etilgani" },
+            { q: "1991-yil 29-dekabrdagi referendum natijasi nimani tasdiqladi?", ans: "O'zbekiston xalqining Davlat mustaqilligini qo'llab-quvvatlashini" },
+            { q: "«Avesto» asari qaysi tarixiy hudud va davr madaniyati haqida muhim manba hisoblanadi?", ans: "Qadimgi Xorazm va O'rta Osiyo xalqlari tarixi hamda zardushtiylik" },
+            { q: "Qoraxoniylar davrida qaysi me'moriy obidalar va ilm-fan rivoji yuqori cho'qqiga chiqdi?", ans: "Minorai Kalon, Raboti Malik va ilk turkiy yozma adabiyot namunalari" }
+          ]);
+          return {
+            level: "Murakkab", topic: "Tarixiy jarayonlar va jahon sinxronligi",
+            text: item.q,
+            ans: item.ans,
+            wrong: [
+              "G'arbiy Yevropa qirolliklarining O'rta Osiyoga ko'chishi",
+              "Buxoro amirligining Hindistonni egallashi",
+              "Barcha shaharlarning tashqi dunyodan uzilib qolishi"
+            ],
+            exp: `Tarixiy tahlil: ${item.ans}.`
           };
         }
       ],
-      "Geografiya": [
+      "Fizika": [
         () => {
-          const tLow = randInt(-18, -4), tHigh = randInt(16, 34);
-          const amp = tHigh - tLow;
+          const m = randInt(2, 9), v = randInt(4, 14);
+          const ek = 0.5 * m * v * v;
           return {
-            topic: "Iqlim va amplituda",
-            text: `Hududda eng past harorat ${tLow}°C va eng yuqori harorat ${tHigh}°C qayd etildi. Harorat amplitudasini (°C) toping.`,
-            ans: `${amp}°C`,
-            wrong: [`${Math.abs(tHigh + tLow)}°C`, `${amp + 6}°C`, `${Math.max(2, amp - 4)}°C`],
-            exp: `Amplituda = t_max − t_min = ${tHigh} − (${tLow}) = ${amp}°C.`
+            level: "Oddiy", topic: "Mexanika · Kinetik energiya",
+            text: `Massasi ${m} kg jism ${v} m/s tezlik bilan harakatlanmoqda. Uning kinetik energiyasini (J) toping.`,
+            ans: `${ek} J`, wrong: [`${m * v} J`, `${m * v * v} J`, `${ek + m * 5} J`],
+            exp: `E_k = mv²/2 = (${m}·${v}²)/2 = ${ek} J.`
           };
         },
         () => {
-          const area = randInt(200, 900), pop = randInt(25, 120) * 1000;
-          const density = Math.round(pop / area);
+          const u = randInt(12, 48), r = randInt(2, 8);
+          const p = +((u * u) / r).toFixed(1);
           return {
-            topic: "Aholi zichligi",
-            text: `${area} km² maydonda ${pop} nafar aholi istiqomat qilsa, o'rtacha aholi zichligini (kishi/km²) aniqlang.`,
-            ans: `${density} kishi/km²`,
-            wrong: [`${density * 2} kishi/km²`, `${Math.max(10, Math.round(density / 2))} kishi/km²`, `${density + 25} kishi/km²`],
-            exp: `Zichlik = Aholi soni / Maydon = ${pop} / ${area} ≈ ${density} kishi/km².`
+            level: "O'rta", topic: "Elektrodinamika · Quvvat",
+            text: `Qarshiligi ${r} Ω bo'lgan rezistorga ${u} V kuchlanish ulandi. Unda ajraladigan quvvatni (W) hisoblang.`,
+            ans: `${p} W`, wrong: [`${+(u / r).toFixed(1)} W`, `${u * r} W`, `${+(p + 20).toFixed(1)} W`],
+            exp: `P = U² / R = ${u}² / ${r} = ${p} W.`
+          };
+        },
+        () => {
+          const r1 = randInt(3, 12), r2 = randInt(4, 16);
+          const rPar = +((r1 * r2) / (r1 + r2)).toFixed(2);
+          return {
+            level: "O'rta", topic: "Parallel ulanish",
+            text: `Qarshiliklari ${r1} Ω va ${r2} Ω bo'lgan ikkita rezistor parallel ulangan. Umumiy qarshilikni (Ω, 2 xona aniqlikda) toping.`,
+            ans: `${rPar} Ω`, wrong: [`${r1 + r2} Ω`, `${+((r1 + r2) / 2).toFixed(2)} Ω`, `${+(rPar + 1.5).toFixed(2)} Ω`],
+            exp: `R = (R₁·R₂)/(R₁+R₂) = ${r1 * r2}/${r1 + r2} ≈ ${rPar} Ω.`
+          };
+        },
+        () => {
+          const v0 = randInt(10, 35);
+          const g = 10;
+          const hMax = +((v0 * v0) / (2 * g)).toFixed(1);
+          const tAll = +((2 * v0) / g).toFixed(1);
+          return {
+            level: "Murakkab", topic: "Kinematika · Vertikal otilgan jism",
+            text: `Jism tik yuqoriga v₀ = ${v0} m/s tezlik bilan otildi (g = 10 m/s²). Maksimal ko'tarilish balandligi va umumiy uchish vaqtini toping.`,
+            ans: `${hMax} m va ${tAll} s`,
+            wrong: [`${v0 * 2} m va ${tAll} s`, `${hMax} m va ${+(tAll / 2).toFixed(1)} s`, `${+(hMax * 2).toFixed(1)} m va ${tAll} s`],
+            exp: `H = v₀²/(2g) = ${hMax} m, t_uchish = 2v₀/g = ${tAll} s.`
+          };
+        },
+        () => {
+          const c = randInt(2, 10), u = randInt(10, 40) * 10; // mkF, V -> mJ
+          const w = +(0.5 * c * 1e-6 * u * u * 1000).toFixed(2);
+          return {
+            level: "Murakkab", topic: "Kondensator energiyasi",
+            text: `Sig'imi ${c} μF bo'lgan kondensator ${u} V kuchlanishgacha zaryadlandi. Uning elektr maydon energiyasini (mJ) toping.`,
+            ans: `${w} mJ`, wrong: [`${+(w * 2).toFixed(2)} mJ`, `${+(c * u / 100).toFixed(2)} mJ`, `${+(w + 5).toFixed(2)} mJ`],
+            exp: `W = CU²/2 = (${c}·10⁻⁶ · ${u}²)/2 J = ${w} mJ.`
+          };
+        },
+        () => {
+          const q1 = randInt(300, 800), q2 = randInt(100, q1 - 80);
+          const eta = Math.round(((q1 - q2) / q1) * 100);
+          return {
+            level: "Murakkab", topic: "Termodinamika · Issiqlik mashinasi FIK",
+            text: `Issiqlik mashinasi isitkichdan ${q1} J issiqlik olib, sovutkichga ${q2} J berdi. Mashinaning FIK ini (% da, yaxlitlab) toping.`,
+            ans: `${eta}%`, wrong: [`${Math.round((q2 / q1) * 100)}%`, `${eta + 12}%`, `${Math.max(5, eta - 10)}%`],
+            exp: `η = (Q₁ − Q₂)/Q₁ · 100% = ${q1 - q2}/${q1}·100% ≈ ${eta}%.`
+          };
+        }
+      ],
+      "Kimyo": [
+        () => {
+          const mol = randInt(2, 7), mr = pickOne([18, 28, 32, 44, 58.5, 98]);
+          const mass = +(mol * mr).toFixed(1);
+          return {
+            level: "Oddiy", topic: "Molyar massa va modda miqdori",
+            text: `Molyar massasi ${mr} g/mol bo'lgan moddadan ${mol} mol olindi. Massasini (g) toping.`,
+            ans: `${mass} g`, wrong: [`${+(mr / mol).toFixed(1)} g`, `${mol + mr} g`, `${+(mass + mr).toFixed(1)} g`],
+            exp: `m = ν · M = ${mol} · ${mr} = ${mass} g.`
+          };
+        },
+        () => {
+          const m1 = randInt(100, 250), w1 = randInt(10, 25);
+          const m2 = randInt(100, 250), w2 = randInt(30, 50);
+          const wMix = Math.round(((m1 * w1 + m2 * w2) / (m1 + m2)));
+          return {
+            level: "O'rta", topic: "Eritmalarni aralashtirish",
+            text: `${m1} g ${w1}% li va ${m2} g ${w2}% li tuz eritmalari aralashtirildi. Hosil bo'lgan eritmaning massa ulushini (%, yaxlitlab) toping.`,
+            ans: `${wMix}%`, wrong: [`${Math.round((w1 + w2) / 2)}%`, `${wMix + 6}%`, `${Math.max(5, wMix - 6)}%`],
+            exp: `ω = (${m1}·${w1} + ${m2}·${w2}) / (${m1} + ${m2}) ≈ ${wMix}%.`
+          };
+        },
+        () => {
+          const nuH2 = randInt(2, 6);
+          const nuNH3Theor = (2 / 3) * nuH2;
+          const yieldPct = pickOne([60, 75, 80, 90]);
+          const vol = +((nuNH3Theor * (yieldPct / 100)) * 22.4).toFixed(1);
+          return {
+            level: "Murakkab", topic: "Reaksiya unumi (N₂ + 3H₂ → 2NH₃)",
+            text: `N₂ + 3H₂ → 2NH₃ reaksiyasida ${nuH2} mol H₂ qatnashdi. Reaksiya unumi ${yieldPct}% bo'lsa, n.sh. da necha litr NH₃ olinadi?`,
+            ans: `${vol} l`, wrong: [`${+(nuNH3Theor * 22.4).toFixed(1)} l`, `${+(vol * 1.5).toFixed(1)} l`, `${+(vol / 2).toFixed(1)} l`],
+            exp: `Nazariy NH₃ = 2/3·${nuH2} mol. Amaliy hajm = nazariy · ${yieldPct}% · 22.4 ≈ ${vol} l.`
+          };
+        },
+        () => {
+          const mr = pickOne([28, 30, 44, 46, 64, 71]);
+          const dH2 = +(mr / 2).toFixed(1);
+          return {
+            level: "O'rta", topic: "Gazlarning nisbiy zichligi",
+            text: `Molyar massasi ${mr} g/mol bo'lgan gazning vodorodga (H₂) nisbatan zichligini toping.`,
+            ans: `${dH2}`, wrong: [`${mr * 2}`, `${+(mr / 29).toFixed(1)}`, `${+(dH2 + 4).toFixed(1)}`],
+            exp: `D(H₂) = M(gaz) / M(H₂) = ${mr} / 2 = ${dH2}.`
+          };
+        }
+      ],
+      "Biologiya": [
+        () => {
+          const n = randInt(12, 36);
+          return {
+            level: "Oddiy", topic: "Xromosomalar to'plami",
+            text: `Organizmning jinsiy hujayrasida n = ${n} xromosoma bo'lsa, somatik hujayradagi diploid to'plam (2n) nechta?`,
+            ans: `${2 * n} ta`, wrong: [`${n} ta`, `${Math.round(n / 2)} ta`, `${2 * n + 4} ta`],
+            exp: `Diploid to'plam 2n = 2·${n} = ${2 * n}.`
+          };
+        },
+        () => {
+          const aPct = randInt(15, 32);
+          const gPct = 50 - aPct;
+          return {
+            level: "O'rta", topic: "Chargaff qoidasi (DNK)",
+            text: `Ikki zanjirli DNK molekulasida Adenin (A) nukleotidlari ${aPct}% ni tashkil etadi. Guanin (G) nukleotidlari ulushini (%) toping.`,
+            ans: `${gPct}%`, wrong: [`${aPct}%`, `${100 - aPct}%`, `${Math.max(5, gPct - 10)}%`],
+            exp: `Chargaff qoidasiga ko'ra A + G = 50% ⇒ G = 50% − ${aPct}% = ${gPct}%.`
+          };
+        },
+        () => {
+          const gluc = randInt(2, 6);
+          const totalAtp = gluc * 38;
+          return {
+            level: "Murakkab", topic: "Energetik almashinuv (to'liq parchalanish)",
+            text: `${gluc} mol glyukoza to'liq (glikoliz + kislorodli bosqichda) parchalanganda jami nechta mol ATF sintezlanadi?`,
+            ans: `${totalAtp} mol`, wrong: [`${gluc * 2} mol`, `${gluc * 36} mol`, `${totalAtp + 12} mol`],
+            exp: `1 mol glyukozadan 2 + 36 = 38 mol ATF ⇒ ${gluc} · 38 = ${totalAtp} mol ATF.`
+          };
+        },
+        () => {
+          const aa = randInt(40, 120);
+          const dnaNuc = aa * 6;
+          return {
+            level: "Murakkab", topic: "DNK → i-RNK → oqsil",
+            text: `Polipeptid zanjiri ${aa} ta aminokislotadan iborat bo'lsa, uni kodlovchi qo'sh zanjirli DNK qismidagi jami nukleotidlar sonini toping.`,
+            ans: `${dnaNuc} ta`, wrong: [`${aa * 3} ta`, `${aa} ta`, `${aa * 2} ta`],
+            exp: `i-RNK da ${aa}·3 ta, qo'sh zanjirli DNK da esa ikki baravar ko'p: ${aa}·6 = ${dnaNuc} ta.`
           };
         }
       ],
       "Ingliz tili": [
         () => {
           const item = pickOne([
-            { q: "She ___ to school every day since she moved to Karmana.", ans: "goes", wrong: ["go", "going", "went"], exp: "Every day + third-person singular (she) -> goes." },
-            { q: "If I ___ more time, I would read more English books.", ans: "had", wrong: ["have", "will have", "am having"], exp: "Second Conditional: If + Past Simple, ... would + V1." },
-            { q: "They ___ their project before the deadline yesterday.", ans: "finished", wrong: ["finish", "finishing", "are finish"], exp: "Yesterday past action -> finished." }
+            { q: "She usually ___ to the library before her classes start.", ans: "goes", wrong: ["go", "going", "gone"] },
+            { q: "We ___ in Karmana for ten years now.", ans: "have lived", wrong: ["lived", "are living", "live"] },
+            { q: "He bought ___ interesting book about astronomy yesterday.", ans: "an", wrong: ["a", "the", "—"] },
+            { q: "The students are interested ___ modern robotics.", ans: "in", wrong: ["on", "at", "with"] },
+            { q: "This exercise is ___ than the previous one.", ans: "easier", wrong: ["more easy", "easiest", "easy"] },
+            { q: "They ___ football when it suddenly started to rain.", ans: "were playing", wrong: ["played", "have played", "play"] },
+            { q: "You ___ wear a seatbelt while driving; it is the law.", ans: "must", wrong: ["might", "could", "needn't"] },
+            { q: "How ___ homework do you have for tomorrow?", ans: "much", wrong: ["many", "few", "several"] },
+            { q: "There isn't ___ milk left in the fridge.", ans: "any", wrong: ["some", "many", "a few"] },
+            { q: "She speaks English very ___, so everyone understands her.", ans: "fluently", wrong: ["fluent", "fluency", "more fluent"] }
           ]);
           return {
-            topic: "English Grammar & Usage",
-            text: `Choose the correct option: "${item.q}"`,
-            ans: item.ans,
-            wrong: item.wrong,
-            exp: item.exp
+            level: "Oddiy", topic: "Core English Grammar (A2–B1)",
+            text: `Choose the correct answer: "${item.q}"`,
+            ans: item.ans, wrong: item.wrong,
+            exp: `Correct completion: "${item.q.replace('___', item.ans)}".`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { q: "By the time the train arrived, we ___ for forty minutes.", ans: "had been waiting", wrong: ["have waited", "waited", "are waiting"] },
+            { q: "If she ___ harder last term, she would have passed the scholarship exam.", ans: "had studied", wrong: ["studied", "would study", "studies"] },
+            { q: "Neither the teacher nor the students ___ satisfied with the delay.", ans: "were", wrong: ["was", "is", "has been"] },
+            { q: "He insisted on ___ the report before submitting it.", ans: "reviewing", wrong: ["review", "to review", "reviewed"] },
+            { q: "The new library ___ by the local municipality next month.", ans: "will be opened", wrong: ["will open", "opened", "has open"] },
+            { q: "She asked me where I ___ my English certificate.", ans: "had taken", wrong: ["have take", "did took", "am take"] },
+            { q: "Not only ___ late, but he also forgot his presentation.", ans: "was he", wrong: ["he was", "he did", "did he"] },
+            { q: "I wish I ___ more time to prepare for the university test.", ans: "had", wrong: ["have", "will have", "am having"] },
+            { q: "The essay, ___ was written in 2025, won the national prize.", ans: "which", wrong: ["who", "where", "whom"] },
+            { q: "Hardly had we entered the hall ___ the lecture began.", ans: "when", wrong: ["than", "then", "which"] },
+            { q: "Despite ___ tired, Aziza completed all 90 questions.", ans: "being", wrong: ["be", "to be", "she was"] },
+            { q: "The manager made every employee ___ the safety rules.", ans: "sign", wrong: ["to sign", "signing", "signed"] },
+            { q: "Scarcely ___ the announcement when people started clapping.", ans: "had he finished", wrong: ["he finished", "he had finished", "did he finish"] },
+            { q: "Had I known about the traffic, I ___ earlier.", ans: "would have left", wrong: ["will leave", "left", "would leave"] }
+          ]);
+          return {
+            level: "Murakkab", topic: "B1–B2 Grammar & Structure (DTM/CEFR)",
+            text: `Choose the grammatically correct option: "${item.q}"`,
+            ans: item.ans, wrong: item.wrong,
+            exp: `Correct structure: "${item.q.replace('___', item.ans)}".`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { w: "abundant", ans: "plentiful", wrong: ["scarce", "fragile", "uncertain"] },
+            { w: "mitigate", ans: "reduce in severity", wrong: ["intensify", "ignore completely", "celebrate"] },
+            { w: "feasible", ans: "possible to achieve", wrong: ["impossible", "illegal", "accidental"] },
+            { w: "reluctant", ans: "unwilling / hesitant", wrong: ["eager", "confident", "wealthy"] },
+            { w: "deteriorate", ans: "become worse", wrong: ["improve rapidly", "stay constant", "disappear"] },
+            { w: "comprehensive", ans: "thorough and complete", wrong: ["incomplete", "brief", "confusing"] },
+            { w: "ambiguous", ans: "unclear / having multiple meanings", wrong: ["obvious", "precise", "simple"] },
+            { w: "resilient", ans: "able to recover quickly", wrong: ["weak", "stubborn", "careless"] },
+            { w: "crucial", ans: "extremely important", wrong: ["optional", "minor", "delayed"] },
+            { w: "inevitable", ans: "unavoidable / certain to happen", wrong: ["preventable", "rare", "surprising"] },
+            { w: "enhance", ans: "improve the quality of", wrong: ["damage", "reduce", "postpone"] },
+            { w: "fluctuate", ans: "rise and fall irregularly", wrong: ["remain fixed", "stop suddenly", "double once"] }
+          ]);
+          return {
+            level: "O'rta", topic: "Academic Vocabulary (CEFR B2)",
+            text: `Select the closest synonym for the word "${item.w}":`,
+            ans: item.ans, wrong: item.wrong,
+            exp: `"${item.w}" means "${item.ans}".`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { ctx: "She had to ___ the meeting until Friday because of the storm.", ans: "put off", wrong: ["put on", "put up", "put out"] },
+            { ctx: "Don't ___ your dreams even when the exam feels hard.", ans: "give up", wrong: ["give in to", "give out", "give off"] },
+            { ctx: "Researchers ___ a detailed survey across 26 schools.", ans: "carried out", wrong: ["carried on", "carried away", "carried off"] },
+            { ctx: "I accidentally ___ my old classmate at the train station.", ans: "ran into", wrong: ["ran out of", "ran over", "ran away"] },
+            { ctx: "We have ___ paper, so please buy another pack.", ans: "run out of", wrong: ["run into", "put off", "looked after"] },
+            { ctx: "Could you ___ the meaning of this term in the dictionary?", ans: "look up", wrong: ["look after", "look into", "look out"] },
+            { ctx: "He decided to ___ the job offer in another city.", ans: "turn down", wrong: ["turn up", "turn into", "turn on"] },
+            { ctx: "The committee will ___ the cause of the low scores.", ans: "look into", wrong: ["look up", "give up", "call off"] }
+          ]);
+          return {
+            level: "O'rta", topic: "Phrasal Verbs in Context",
+            text: `Complete the sentence with the right phrasal verb: "${item.ctx}"`,
+            ans: item.ans, wrong: item.wrong,
+            exp: `"${item.ans}" fits the context: "${item.ctx.replace('___', item.ans)}".`
+          };
+        }
+      ],
+      "Geografiya": [
+        () => {
+          const lonDiff = pickOne([30, 45, 60, 75, 90, 120]);
+          const hrs = lonDiff / 15;
+          return {
+            level: "O'rta", topic: "Mahalliy vaqt va meridianlar",
+            text: `Ikki shahar orasidagi geografik uzunlik farqi ${lonDiff}°. Ularning mahalliy vaqtlari orasidagi farq necha soat?`,
+            ans: `${hrs} soat`, wrong: [`${hrs * 2} soat`, `${Math.max(1, hrs - 1)} soat`, `${lonDiff / 10} soat`],
+            exp: `Yer 1 soatda 15° ga aylanadi ⇒ ${lonDiff}° / 15° = ${hrs} soat.`
+          };
+        },
+        () => {
+          const hKm = randInt(2, 5);
+          const tBase = randInt(18, 32);
+          const tTop = tBase - hKm * 6;
+          return {
+            level: "Murakkab", topic: "Balandlik bo'yicha harorat o'zgarishi",
+            text: `Tog' etagida harorat +${tBase}°C bo'lsa, ${hKm} km balandlikdagi cho'qqida taxminan necha °C bo'ladi (har 1 km da −6°C)?`,
+            ans: `${tTop}°C`, wrong: [`${tBase + hKm * 6}°C`, `${tBase - hKm * 3}°C`, `${tTop + 5}°C`],
+            exp: `Δt = ${hKm} · 6 = ${hKm * 6}°C ⇒ ${tBase} − ${hKm * 6} = ${tTop}°C.`
+          };
+        }
+      ],
+      "Informatika": [
+        () => {
+          const num = randInt(19, 125);
+          const bin = num.toString(2);
+          return {
+            level: "O'rta", topic: "Sanoq sistemalari",
+            text: `O'nlik sanoq sistemasidagi ${num} sonining ikkilik sanoq sistemasidagi ko'rinishini toping.`,
+            ans: bin, wrong: [(num + 1).toString(2), (num - 2).toString(2), (num + 4).toString(2)],
+            exp: `${num}₁₀ = ${bin}₂.`
+          };
+        },
+        () => {
+          const kb = pickOne([2, 4, 8, 16]);
+          const bytes = kb * 1024;
+          return {
+            level: "Oddiy", topic: "Axborot hajmi",
+            text: `${kb} KB (kilobayt) axborot necha baytga teng?`,
+            ans: `${bytes} bayt`, wrong: [`${kb * 1000} bayt`, `${kb * 512} bayt`, `${bytes * 2} bayt`],
+            exp: `1 KB = 1024 bayt ⇒ ${kb}·1024 = ${bytes} bayt.`
+          };
+        },
+        () => {
+          const a = pickOne([0, 1]), b = pickOne([0, 1]), c = pickOne([0, 1]);
+          const res = ((a && b) || (!c ? 1 : 0)) ? 1 : 0;
+          return {
+            level: "Murakkab", topic: "Mantiqiy amallar (Boolean)",
+            text: `A = ${a}, B = ${b}, C = ${c} bo'lsa, (A AND B) OR (NOT C) ifodaning qiymatini toping.`,
+            ans: `${res}`, wrong: [`${res ? 0 : 1}`, "2", "aniqlanmaydi"],
+            exp: `(${a} AND ${b}) = ${a && b}, NOT ${c} = ${c ? 0 : 1} ⇒ natija ${res}.`
           };
         }
       ],
       "Rus tili": [
         () => {
           const item = pickOne([
-            { q: "Ученики ___ готовятся к экзамену.", ans: "усердно", wrong: ["усердный", "усердная", "усердные"], exp: "Наречие «усердно» относится к глаголу «готовятся»." },
-            { q: "Мы пошли в библиотеку, ___ найти нужную книгу.", ans: "чтобы", wrong: ["потому", "если", "лишь"], exp: "Союз цели «чтобы» указывает на цель действия." }
+            { q: "Мы долго готовились ___ итоговому экзамену.", ans: "к", wrong: ["на", "в", "о"] },
+            { q: "Ученик решил задачу ___ помощью учителя.", ans: "с", wrong: ["от", "по", "за"] },
+            { q: "Она гордится ___ результатами.", ans: "своими", wrong: ["своих", "своим", "своему"] },
+            { q: "Дети поехали ___ экскурсию в Самарканд.", ans: "на", wrong: ["в", "к", "о"] },
+            { q: "Он интересуется ___ литературой.", ans: "русской", wrong: ["русская", "русскойо", "русскую"] },
+            { q: "Мы встретились ___ библиотеке после уроков.", ans: "в", wrong: ["на", "к", "от"] },
+            { q: "Эта книга предназначена ___ старшеклассников.", ans: "для", wrong: ["от", "по", "у"] },
+            { q: "Спасибо ___ помощь и поддержку!", ans: "за", wrong: ["на", "в", "о"] },
+            { q: "Успех зависит ___ ежедневного труда.", ans: "от", wrong: ["из", "для", "к"] },
+            { q: "Учитель объяснил тему ___ доске.", ans: "на", wrong: ["в", "под", "к"] }
           ]);
           return {
-            topic: "Грамматика и лексика",
+            level: "Oddiy", topic: "Предлоги и падежи",
             text: `Выберите правильный вариант: «${item.q}»`,
-            ans: item.ans,
-            wrong: item.wrong,
-            exp: item.exp
-          };
-        }
-      ],
-      "Informatika": [
-        () => {
-          const bits = pickOne([8, 16, 24, 32]);
-          const bytes = bits / 8;
-          return {
-            topic: "Axborot o'lchov birliklari",
-            text: `${bits} bit axborot necha baytga teng?`,
-            ans: `${bytes} bayt`,
-            wrong: [`${bits * 8} bayt`, `${bytes * 2} bayt`, `${Math.max(1, bytes - 1)} bayt`],
-            exp: `1 bayt = 8 bit. Shuning uchun ${bits} / 8 = ${bytes} bayt.`
+            ans: item.ans, wrong: item.wrong,
+            exp: `Правильный вариант: «${item.q.replace('___', item.ans)}».`
           };
         },
         () => {
-          const n = randInt(4, 9);
+          const item = pickOne([
+            { q: "Ученики ___ готовятся к поступлению в вуз.", ans: "усердно", wrong: ["усердный", "усердная", "усердные"] },
+            { q: "Мы пришли рано, ___ успеть повторить правила.", ans: "чтобы", wrong: ["потому", "если", "хотя"] },
+            { q: "Он не пришёл на занятие, ___ заболел.", ans: "потому что", wrong: ["чтобы", "несмотря на", "если"] },
+            { q: "___ погода была холодной, мы пошли в парк.", ans: "Хотя", wrong: ["Потому что", "Чтобы", "Так как"] },
+            { q: "Если ты ___ больше читать, твой словарь расширится.", ans: "будешь", wrong: ["будет", "был", "будем"] },
+            { q: "Письмо было ___ аккуратным почерком.", ans: "написано", wrong: ["написал", "пишет", "написанный"] },
+            { q: "Книга, ___ я читаю сейчас, очень увлекательная.", ans: "которую", wrong: ["который", "которой", "которая"] },
+            { q: "В классе не ___ ни одного опоздавшего.", ans: "было", wrong: ["были", "был", "быть"] },
+            { q: "Студенты успешно ___ сложный проект.", ans: "завершили", wrong: ["завершил", "завершила", "завершит"] },
+            { q: "Два ___ лежали на столе рядом с тетрадью.", ans: "учебника", wrong: ["учебников", "учебнику", "учебником"] }
+          ]);
           return {
-            topic: "Algoritmlar va sikllar",
-            text: `Hisoblagich i = 1 dan boshlab i ≤ ${n} sharti bajarilguncha har qadamda 1 ga orttirilsa, sikl tanasi necha marta bajariladi?`,
-            ans: `${n} marta`,
-            wrong: [`${n - 1} marta`, `${n + 1} marta`, `${n * 2} marta`],
-            exp: `i = 1, 2, ..., ${n} — jami ${n} marta bajariladi.`
+            level: "O'rta", topic: "Синтаксис и согласование",
+            text: `Вставьте пропущенное слово: «${item.q}»`,
+            ans: item.ans, wrong: item.wrong,
+            exp: `Верно: «${item.q.replace('___', item.ans)}».`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { w: "«Преодолеть»", a: "справиться с трудностью", bad: ["увеличить", "отложить", "потерять"] },
+            { w: "«Откровенный»", a: "искренний, честный", bad: ["скрытный", "тихий", "случайный"] },
+            { w: "«Надёжный»", a: "верный, вызывающий доверие", bad: ["опасный", "временный", "слабый"] },
+            { w: "«Скрупулёзный»", a: "предельно тщательный, точный", bad: ["небрежный", "быстрый", "громкий"] },
+            { w: "«Перспектива»", a: "будущая возможность развития", bad: ["прошлая ошибка", "запрет", "граница"] },
+            { w: "«Последовательный»", a: "логичный, шаг за шагом", bad: ["случайный", "резкий", "непонятный"] }
+          ]);
+          return {
+            level: "Murakkab", topic: "Лексика и синонимы (B1–B2)",
+            text: `Выберите наиболее близкий по значению вариант для слова ${item.w}:`,
+            ans: item.a, wrong: item.bad,
+            exp: `${item.w} означает «${item.a}».`
           };
         }
       ],
       "Huquq": [
         () => {
-          const age = pickOne([14, 16, 18]);
-          const note =
-            age === 18
-              ? "18 yosh — to'liq muomala layoqati va saylov huquqi yoshi."
-              : age === 16
-              ? "16 yosh — mehnat shartnomasi tuzishning umumiy yosh chegarasi."
-              : "14 yosh — kichik maishiy bitimlar va mualliflik huquqi yoshi.";
+          const item = pickOne([
+            { t: "O'zbekiston Respublikasida qonun chiqaruvchi oliy organ qaysi?", a: "Oliy Majlis (Qonunchilik palatasi va Senat)", w: ["Vazirlar Mahkamasi", "Oliy sud", "Bosh prokuratura"] },
+            { t: "O'zbekiston Respublikasida ijro etuvchi hokimiyatni qaysi organ amalga oshiradi?", a: "Vazirlar Mahkamasi", w: ["Oliy Majlis", "Konstitutsiyaviy sud", "Markaziy saylov komissiyasi"] },
+            { t: "O'zbekiston Respublikasi Mehnat kodeksiga ko'ra, mehnat shartnomasi tuzishning umumiy yoshi necha yosh?", a: "16 yosh", w: ["14 yosh", "18 yosh", "21 yosh"] },
+            { t: "To'liq muomala layoqati va saylovda ovoz berish huquqi necha yoshdan vujudga keladi?", a: "18 yosh", w: ["14 yosh", "16 yosh", "21 yosh"] },
+            { t: "Jinoyat javobgarligiga tortishning umumiy yoshi necha yoshdan boshlanadi?", a: "16 yosh (ayrim og'ir jinoyatlarda 14 yosh)", w: ["12 yosh", "18 yosh", "20 yosh"] },
+            { t: "O'zbekiston Respublikasida Konstitutsiya qachon qabul qilingan?", a: "1992-yil 8-dekabr", w: ["1991-yil 31-avgust", "1993-yil 2-sentabr", "1994-yil 1-iyul"] },
+            { t: "Inson huquq va erkinliklarining oliy qadriyat sifatida kafolatlanishi qaysi hujjatda mustahkamlangan?", a: "O'zbekiston Respublikasi Konstitutsiyasida", w: ["Mahalliy qarorlarda", "Maktab nizomida", "Tashkilot buyrug'ida"] },
+            { t: "14 yoshdan 18 yoshgacha bo'lgan voyaga yetmaganlar qanday muomala layoqatiga ega?", a: "Qisman muomala layoqati", w: ["To'liq muomala layoqati", "Muomalaga butunlay layoqatsiz", "Faqat yuridik shaxs layoqati"] }
+          ]);
           return {
-            topic: "Huquqiy layoqat va me'yorlar",
-            text: `${age} yosh bilan bog'liq huquqiy qoidani ko'rsating:`,
-            ans: note,
-            wrong: [
-              "Faqat sud qarori bilan beriladigan majburiy xizmat yoshi",
-              "Pensiyaga chiqishning belgilangan yoshi",
-              "Notarial tasdiqlash talab etilmaydigan nikoh yoshi"
-            ].filter(x => x !== note),
-            exp: note
+            level: "Oddiy", topic: "Konstitutsiya va huquq asoslari",
+            text: item.t, ans: item.a, wrong: item.w,
+            exp: `To'g'ri javob: ${item.a}.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { t: "Qonunchilik palatasida deputatlikka nomzod bo'lish uchun eng kam yosh talabi qancha?", a: "25 yosh", w: ["18 yosh", "21 yosh", "35 yosh"] },
+            { t: "O'zbekiston Respublikasi Prezidenti lavozimiga saylanish uchun eng kam yosh talabi qancha?", a: "35 yosh", w: ["25 yosh", "30 yosh", "40 yosh"] },
+            { t: "Aybsizlik prezumpsiyasi tamoyili nimani anglatadi?", a: "Shaxsning aybi sudning qonuniy hukmi bilan isbotlanmaguncha u aybsiz hisoblanadi", w: ["Har qanday gumondor darhol aybdor sanaladi", "Advokat ishtiroki ixtiyoriy emas", "Faqat prokuror hukm chiqaradi"] },
+            { t: "Shartnoma buzilganda qaysi huquqiy javobgarlik turi qo'llaniladi?", a: "Fuqarolik-huquqiy javobgarlik", w: ["Jinoiy javobgarlik", "Intizomiy javobgarlik", "Faqat ma'muriy qamoq"] },
+            { t: "Yo'l harakati qoidasini yengil buzish odatda qaysi javobgarlikka sabab bo'ladi?", a: "Ma'muriy javobgarlik", w: ["Fuqarolik javobgarligi", "Intizomiy javobgarlik", "Konstitutsiyaviy javobgarlik"] },
+            { t: "Ishga kechikish yoki mehnat intizomini buzish qaysi javobgarlik turiga kiradi?", a: "Intizomiy javobgarlik", w: ["Jinoiy javobgarlik", "Ma'muriy javobgarlik", "Xalqaro javobgarlik"] },
+            { t: "Hokimiyatlar bo'linishi tamoyiliga ko'ra uch asosiy tarmoq qaysilar?", a: "Qonun chiqaruvchi, ijro etuvchi va sud hokimiyati", w: ["Matbuot, biznes va sud", "Politsiya, bank va maktab", "Vazirlik, hokimlik va mahalla"] },
+            { t: "Sud hokimiyati faoliyatining asosiy prinsipi nima?", a: "Mustaqillik va faqat qonunga bo'ysunish", w: ["Ijro hokimiyatiga bo'ysunish", "Faqat yopiq tartibda ishlash", "Hokim ruxsati bilan qaror chiqarish"] }
+          ]);
+          return {
+            level: "O'rta", topic: "Davlat hokimiyati va javobgarlik turlari",
+            text: item.t, ans: item.a, wrong: item.w,
+            exp: `Huquqiy qoida: ${item.a}.`
+          };
+        },
+        () => {
+          const item = pickOne([
+            { t: "Qaysi holatda qonunbuzarlik fuqarolik-huquqiy shartnoma va jinoyat huquqidan farqlanadi?", a: "Ijtimoiy xavflilik darajasi va qo'llaniladigan sanksiya (jazo/undiruv) turiga ko'ra", w: ["Faqat sodir etilgan kun nomiga ko'ra", "Faqat guvohlar yoshiga ko'ra", "Hech qanday farqi yo'q"] },
+            { t: "Majburiy mehnat qanday hollarda qat'iyan taqiqlanadi?", a: "Qonunda belgilangan favqulodda istisnolardan tashqari barcha hollarda taqiqlanadi", w: ["Faqat yakshanba kunlari taqiqlanadi", "Faqat xususiy sektorda taqiqlanadi", "Ruxsat berilsa doim qo'llash mumkin"] },
+            { t: "Yangi tahrirdagi O'zbekiston Konstitutsiyasida davlatning ijtimoiy xususiyati qanday belgilangan?", a: "O'zbekiston — suveren, demokratik, huquqiy, ijtimoiy va dunyoviy davlat", w: ["Faqat iqtisodiy ittifoq", "Monarxiya davlati", "Harbiy-ma'muriy tuzilma"] },
+            { t: "Fuqarolar murojaatlari bo'yicha davlat organlarining asosiy majburiyati nima?", a: "Murojaatni qonunda belgilangan muddatda ko'rib chiqib, asoslantirilgan javob berish", w: ["Murojaatlarni javobsiz arxivlash", "Faqat og'zaki shikoyatlarni rad etish", "Har qanday murojaatni boshqa fuqaroga yuborish"] }
+          ]);
+          return {
+            level: "Murakkab", topic: "Keys-tahlil va konstitutsiyaviy me'yorlar",
+            text: item.t, ans: item.a, wrong: item.w,
+            exp: `Amaldagi huquqiy me'yor: ${item.a}.`
           };
         }
       ],
       "Musiqa madaniyati": [
         () => {
-          const beats = pickOne([2, 3, 4]);
-          const denom = pickOne([4, 8]);
+          const beats = pickOne([2, 3, 4]), denom = pickOne([4, 8]);
           return {
-            topic: "Musiqa nazariyasi · O'lchov",
+            level: "Oddiy", topic: "Musiqa o'lchovi",
             text: `${beats}/${denom} musiqa o'lchovida har bir taktda nechta hisob hissasi mavjud?`,
-            ans: `${beats} hisob`,
-            wrong: [`${denom} hisob`, `${beats + denom} hisob`, `${beats * 2} hisob`],
+            ans: `${beats} hisob`, wrong: [`${denom} hisob`, `${beats + denom} hisob`, `${beats * 2} hisob`],
             exp: `${beats}/${denom} o'lchovda yuqori son (${beats}) takt ichidagi hisob hissalarini bildiradi.`
           };
         }
@@ -2772,15 +3283,12 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       "Jismoniy tarbiya": [
         () => {
           const item = pickOne([
-            { q: "Mashg'ulot boshida organizmni yuklamaga tayyorlash bosqichi qanday ataladi?", ans: "Chigil yozish (razminka)", wrong: ["Yakuniy dam olish", "Maksimal tezlanish", "Statik cho'zilish"], exp: "Chigil yozish mushaklar, bo'g'imlar va yurak-qon tomir tizimini tayyorlaydi." },
-            { q: "Estafeta yugurishida tayoqchani uzatish qayerda amalga oshiriladi?", ans: "Maxsus belgilangan almashuv zonasida", wrong: ["Start chizig'idan 50 m oldin", "Finish chizig'idan keyin", "Istalgan joyda"], exp: "Estafeta tayoqchasi faqat belgilangan almashuv zonasida topshiriladi." }
+            { q: "Mashg'ulot boshida organizmni yuklamaga tayyorlash bosqichi qanday ataladi?", ans: "Chigil yozish (razminka)", wrong: ["Yakuniy dam olish", "Maksimal tezlanish", "Statik cho'zilish"], exp: "Chigil yozish mushaklar va yurak-qon tomir tizimini tayyorlaydi." },
+            { q: "Estafeta yugurishida tayoqchani uzatish qayerda amalga oshiriladi?", ans: "Maxsus belgilangan almashuv zonasida", wrong: ["Start chizig'idan 50 m oldin", "Finish chizig'idan keyin", "Istalgan joyda"], exp: "Estafeta tayoqchasi faqat almashuv zonasida topshiriladi." }
           ]);
           return {
-            topic: "Jismoniy madaniyat metodikasi",
-            text: item.q,
-            ans: item.ans,
-            wrong: item.wrong,
-            exp: item.exp
+            level: "Oddiy", topic: "Jismoniy madaniyat metodikasi",
+            text: item.q, ans: item.ans, wrong: item.wrong, exp: item.exp
           };
         }
       ]
@@ -2792,15 +3300,24 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       const ageNum = Number(state.age) || 17;
       const levelNote = `${gradeNum}-sinf · ${ageNum} yosh`;
 
-      const pool = SUBJECT_SHABLONLAR[subject] || SUBJECT_SHABLONLAR["Matematika"];
+      const fullPool = SUBJECT_SHABLONLAR[subject] || SUBJECT_SHABLONLAR["Matematika"];
+      // Berilgan qiyinlik darajasiga mos shablonlarni ustuvor tanlaymiz
+      const matchedPool = fullPool.filter(fn => {
+        try {
+          const sample = fn();
+          return !sample.level || sample.level === difficulty;
+        } catch (e) { return true; }
+      });
+      const pool = matchedPool.length > 0 ? matchedPool : fullPool;
       const builder = pool[(qIdx + randInt(0, pool.length - 1)) % pool.length];
       const built = builder();
       const { options, correctIndex } = makeFourUniqueOptions(built.ans, built.wrong);
+      const uniqueSalt = `${Math.random().toString(36).slice(2, 7)}`;
 
       return {
         number: qIdx + 1,
-        templateId: `${subject}_${built.topic}_${qIdx}`,
-        signature: `stu_${subject}_${qIdx}_${built.ans}_${randInt(1000, 9999)}`,
+        templateId: `${subject}_${built.topic}_${difficulty}`,
+        signature: `g_${subject}_${difficulty}_${built.topic}_${built.text.slice(0, 40)}_${built.ans}_${uniqueSalt}`,
         subject,
         grade: levelNote,
         difficulty,
@@ -2814,6 +3331,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         explanation: built.exp
       };
     }
+
 
     function createTeacherQuestion(subject, qIdx) {
       const pts = getTeacherPointsPerQuestion(subject);
@@ -2918,6 +3436,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           qObj.number = i + 1;
         } else {
           let attempts = 0;
+          const batchTexts = new Set(list.map(x => x.text));
           do {
             qObj = isStaffMode
               ? createTeacherQuestion(subject, i + attempts)
@@ -2925,7 +3444,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             qObj.number = i + 1;
             qObj.points = qPts;
             attempts++;
-          } while (seen.has(qObj.signature) && attempts < 10);
+          } while ((seen.has(qObj.signature) || batchTexts.has(qObj.text)) && attempts < 35);
+          seen.add(qObj.signature);
         }
 
         list.push(qObj);
@@ -3256,7 +3776,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       savePlatformState();
     }
 
-    function startDiagnosticTest() {
+    async function startDiagnosticTest() {
+      await syncGlobalUsedSignaturesFromServer();
       state.schoolId = Number(document.getElementById("wfSchoolSelect").value) || 1;
       state.role = document.getElementById("wfRoleSelect").value;
       state.userName = document.getElementById("wfNameInput").value.trim() || "Foydalanuvchi";
@@ -4172,7 +4693,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       };
     }
 
-    function confirmAbituriyentSubjects() {
+    async function confirmAbituriyentSubjects() {
+      await syncGlobalUsedSignaturesFromServer();
       const targetUni = (document.getElementById("abitTargetUniversity")?.value || "").trim();
       const mand1 = document.getElementById("abitMandSubject1")?.value || "Ona tili va adabiyot";
       const mand2 = document.getElementById("abitMandSubject2")?.value || "Matematika";
@@ -4418,7 +4940,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       showToast("Jamoalar tasdiqlandi! Testni boshlash mumkin.");
     }
 
-    function startContestEnglishExam() {
+    async function startContestEnglishExam() {
+      await syncGlobalUsedSignaturesFromServer();
       const teamNo = Number(document.getElementById("contestActiveTeamSelect").value);
       const raw = generateTestSuiteForRole("Ingliz tili", false);
       const perQ = +(50 / 30).toFixed(2);
@@ -5378,12 +5901,50 @@ async def handle_admin_export(request: web.Request) -> web.Response:
     )
 
 
+async def handle_get_used_questions(request: web.Request) -> web.Response:
+    return web.json_response(
+        {"ok": True, "signatures": list(used_question_signatures)[-25000:]}
+    )
+
+
+async def handle_reserve_questions(request: web.Request) -> web.Response:
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
+    sigs = data.get("signatures", [])
+    if not isinstance(sigs, list):
+        return web.json_response({"ok": False, "error": "Invalid signatures"}, status=400)
+
+    accepted = []
+    rejected = []
+    for s in sigs:
+        key = str(s).strip()
+        if not key:
+            continue
+        if key in used_question_signatures:
+            rejected.append(key)
+        else:
+            used_question_signatures.add(key)
+            accepted.append(key)
+
+    if accepted:
+        save_data_store()
+
+    return web.json_response(
+        {"ok": True, "accepted": accepted, "rejected": rejected, "total_used": len(used_question_signatures)}
+    )
+
+
 async def start_web_server() -> web.AppRunner:
     app = web.Application()
     app.router.add_get("/", handle_index)
     app.router.add_get("/index.html", handle_index)
     app.router.add_get("/health", handle_health)
     app.router.add_post("/api/results", handle_save_result)
+    app.router.add_get("/api/questions/used", handle_get_used_questions)
+    app.router.add_post("/api/questions/reserve", handle_reserve_questions)
     app.router.add_get("/api/admin/stats", handle_admin_stats)
     app.router.add_get("/api/admin/export", handle_admin_export)
 
