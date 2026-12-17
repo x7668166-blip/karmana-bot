@@ -50,7 +50,7 @@ def load_data_store() -> None:
         users_raw = raw.get("registered_users", {})
         registered_users = {int(k): v for k, v in users_raw.items() if str(k).isdigit()}
         langs_raw = raw.get("user_languages", {})
-        user_languages = {int(k): str(v) for k, v in langs_raw.items() if str(k).isdigit() and v in ("uz", "en", "de", "fr", "ru")}
+        user_languages = {int(k): str(v) for k, v in langs_raw.items() if str(k).isdigit() and v in ("uz", "en", "de", "fr", "ru", "tr")}
         results_raw = raw.get("test_results", [])
         if isinstance(results_raw, list):
             test_results = results_raw
@@ -433,6 +433,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           <option value="de" class="text-slate-900">🇩🇪 Deutsch</option>
           <option value="fr" class="text-slate-900">🇫🇷 Français</option>
           <option value="ru" class="text-slate-900">🇷🇺 Русский</option>
+          <option value="tr" class="text-slate-900">🇹🇷 Türkçe</option>
         </select>
         <button
           type="button"
@@ -6360,8 +6361,10 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
     
     // === 5-LANGUAGE I18N ENGINE (uz / en / de / fr / ru) ===
-    const SUPPORTED_WEB_LANGS = ["uz", "en", "de", "fr", "ru"];
+    const SUPPORTED_WEB_LANGS = ["uz", "en", "de", "fr", "ru", "tr"];
     window.__platformLang = "uz";
+    const __origTextNodes = new WeakMap();
+    const __origPlaceholders = new WeakMap();
 
     const I18N_WEB = {
       uz: {
@@ -6376,9 +6379,13 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         card1Title: "Maktablar reytingi va statistika",
         card1Desc: "26 ta yangi baholash maktabining 1-chorak CHSB, fanlar kesimidagi reytingi, Yashil/Sariq/Qizil tasnifi va Navoiy viloyati solishtirma jadvali.",
         card1Cta: "Reytingni ochish →",
-        card2Title: "Abituriyent kartasi",
-        card2Cta: "Abituriyent kartasini ochish →",
-        card3Title: "Xorijiy til tanlovi",
+        card2Badge: "SARIQ · 189.0 BALL · 90 SAVOL",
+        card2Title: "Abituriyent Kartasi",
+        card2Desc: "3 ta majburiy fan (33.0 ball) va 2 ta Tanlov fan (93.0 + 63.0 = 156.0 ball) bo'yicha 90 savollik sinov hamda AI OTM tahlili.",
+        card2Cta: "Sinovni boshlash →",
+        card3Badge: "BINAFSHA · 100.0 BALL · JAMOAVIY",
+        card3Title: "Xorijiy Til Tanlovi va Laboratoriya",
+        card3Desc: "5 a'zolik 1- va 2-jamoalar bellashuvi, 30 savollik ingliz tili testi hamda interaktiv lug'at va grammatika laboratoriyasi.",
         card3Cta: "Tanlovni ochish →",
         diffMap: { "Oddiy": "Oddiy", "O'rta": "O'rta", "Murakkab": "Murakkab" }
       },
@@ -6394,9 +6401,13 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         card1Title: "School Rankings & Statistics",
         card1Desc: "Quarter 1 CHSB ratings for 26 schools, subject breakdowns, Green/Yellow/Red tiers, and Navoi region comparison table.",
         card1Cta: "Open rankings →",
+        card2Badge: "YELLOW · 189.0 PTS · 90 QUESTIONS",
         card2Title: "Applicant Card (DTM/BBA)",
-        card2Cta: "Open applicant card →",
-        card3Title: "Foreign Language Challenge",
+        card2Desc: "90-question exam across 3 mandatory subjects (33.0 pts) and 2 elective subjects (93.0 + 63.0 = 156.0 pts) with AI university admission analysis.",
+        card2Cta: "Start test →",
+        card3Badge: "PURPLE · 100.0 PTS · TEAM CHALLENGE",
+        card3Title: "Foreign Language Challenge & Lab",
+        card3Desc: "Competition between two 5-member teams, 30-question English test, plus interactive vocabulary and grammar lab.",
         card3Cta: "Open challenge →",
         diffMap: { "Oddiy": "Easy", "O'rta": "Medium", "Murakkab": "Hard" }
       },
@@ -6412,9 +6423,13 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         card1Title: "Schulranking & Statistiken",
         card1Desc: "Q1-CHSB-Bewertungen von 26 Schulen, Fächerübersichten, Grün/Gelb/Rot-Klassen und Navoiy-Regionsvergleich.",
         card1Cta: "Ranking öffnen →",
+        card2Badge: "GELB · 189.0 PKT · 90 FRAGEN",
         card2Title: "Bewerberkarte (DTM/BBA)",
-        card2Cta: "Bewerberkarte öffnen →",
-        card3Title: "Fremdsprachen-Wettbewerb",
+        card2Desc: "90-Fragen-Test in 3 Pflichtfächern (33.0 Pkt) und 2 Wahlfächern (93.0 + 63.0 = 156.0 Pkt) mit KI-Hochschulanalyse.",
+        card2Cta: "Test starten →",
+        card3Badge: "LILA · 100.0 PKT · TEAMWETTBEWERB",
+        card3Title: "Fremdsprachen-Wettbewerb & Labor",
+        card3Desc: "Wettkampf zweier 5er-Teams, 30-Fragen-Englischtest sowie interaktives Wortschatz- und Grammatiklabor.",
         card3Cta: "Wettbewerb öffnen →",
         diffMap: { "Oddiy": "Leicht", "O'rta": "Mittel", "Murakkab": "Schwer" }
       },
@@ -6430,9 +6445,13 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         card1Title: "Classement des écoles et statistiques",
         card1Desc: "Résultats CHSB du 1er trimestre pour 26 écoles, répartition par matière, niveaux Vert/Jaune/Rouge et comparaison régionale.",
         card1Cta: "Ouvrir le classement →",
+        card2Badge: "JAUNE · 189.0 PTS · 90 QUESTIONS",
         card2Title: "Fiche Candidat (DTM/BBA)",
-        card2Cta: "Ouvrir la fiche candidat →",
-        card3Title: "Concours de langues étrangères",
+        card2Desc: "Examen de 90 questions sur 3 matières obligatoires (33.0 pts) et 2 matières au choix (93.0 + 63.0 = 156.0 pts) avec analyse IA d'admission.",
+        card2Cta: "Commencer le test →",
+        card3Badge: "VIOLET · 100.0 PTS · EN ÉQUIPE",
+        card3Title: "Concours de langues étrangères et Labo",
+        card3Desc: "Compétition entre deux équipes de 5 membres, test d'anglais de 30 questions et laboratoire interactif de vocabulaire.",
         card3Cta: "Ouvrir le concours →",
         diffMap: { "Oddiy": "Facile", "O'rta": "Moyen", "Murakkab": "Difficile" }
       },
@@ -6448,64 +6467,113 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         card1Title: "Рейтинг школ и статистика",
         card1Desc: "Рейтинг 26 школ за 1-ю четверть CHSB, разрез по предметам, зоны Зелёная/Жёлтая/Красная и сравнение по Навоийской области.",
         card1Cta: "Открыть рейтинг →",
+        card2Badge: "ЖЁЛТЫЙ · 189.0 БАЛЛОВ · 90 ВОПРОСОВ",
         card2Title: "Карта абитуриента (DTM/BBA)",
-        card2Cta: "Открыть карту абитуриента →",
-        card3Title: "Конкурс иностранных языков",
+        card2Desc: "Тест из 90 вопросов по 3 обязательным (33.0 балла) и 2 предметам по выбору (93.0 + 63.0 = 156.0 балла) с ИИ-анализом вузов.",
+        card2Cta: "Начать тест →",
+        card3Badge: "ФИОЛЕТОВЫЙ · 100.0 БАЛЛОВ · КОМАНДЫ",
+        card3Title: "Конкурс иностранных языков и Лаборатория",
+        card3Desc: "Соревнование двух команд по 5 человек, тест по английскому на 30 вопросов и интерактивная лаборатория лексики и грамматики.",
         card3Cta: "Открыть конкурс →",
         diffMap: { "Oddiy": "Лёгкий", "O'rta": "Средний", "Murakkab": "Сложный" }
+      },
+      tr: {
+        title: "Karmana İlçesi Eğitim Kalitesi Platformu — 2026",
+        headerTitle: "Karmana İlçesi Eğitim Kalitesi Platformu",
+        headerSub: "33 okul · Finlandiya metodolojisi · 2026 BBA/DTM ve Değerlendirme sistemi",
+        adminBtn: "Yönetici",
+        tipBtn: "Yeni ipucu (+10 XP)",
+        zuhraTitle: "Zuhra AI · Finlandiya Pedagojik Mentoru",
+        zuhraTip: "Finlandiya yaklaşımında değerlendirme ceza değildir; öğrencinin düşünme becerisini geliştirir. Her grafik sorudaki sayılardan otomatik çizilir.",
+        card1Badge: "MAVİ · 100.0 PUAN · BÖLGE & OKUL",
+        card1Title: "Okul Sıralamaları ve İstatistikler",
+        card1Desc: "26 okulun 1. çeyrek CHSB sonuçları, ders bazında sıralama, Yeşil/Sarı/Kırmızı seviyeler ve Navoiy bölgesi karşılaştırma tablosu.",
+        card1Cta: "Sıralamayı aç →",
+        card2Badge: "SARI · 189.0 PUAN · 90 SORU",
+        card2Title: "Aday Kartı (DTM/BBA)",
+        card2Desc: "3 zorunlu ders (33.0 puan) ve 2 seçmeli ders (93.0 + 63.0 = 156.0 puan) olmak üzere 90 soruluk sınav ve YZ üniversite analizi.",
+        card2Cta: "Sınava başla →",
+        card3Badge: "MOR · 100.0 PUAN · TAKIM",
+        card3Title: "Yabancı Dil Yarışması ve Laboratuvar",
+        card3Desc: "5'er kişilik 2 takım arasında yarışma, 30 soruluk İngilizce testi ve etkileşimli kelime/dilbilgisi laboratuvarı.",
+        card3Cta: "Yarışmayı aç →",
+        diffMap: { "Oddiy": "Kolay", "O'rta": "Orta", "Murakkab": "Zor" }
       }
     };
 
     const SUBJECT_I18N = {
-      "Matematika": { en: "Mathematics", de: "Mathematik", fr: "Mathématiques", ru: "Математика" },
-      "Ona tili va adabiyot": { en: "Mother Tongue & Literature", de: "Muttersprache & Literatur", fr: "Langue maternelle & Littérature", ru: "Родной язык и литература" },
-      "Tarix": { en: "History", de: "Geschichte", fr: "Histoire", ru: "История" },
-      "Fizika": { en: "Physics", de: "Physik", fr: "Physique", ru: "Физика" },
-      "Kimyo": { en: "Chemistry", de: "Chemie", fr: "Chimie", ru: "Химия" },
-      "Biologiya": { en: "Biology", de: "Biologie", fr: "Biologie", ru: "Биология" },
-      "Ingliz tili": { en: "English", de: "Englisch", fr: "Anglais", ru: "Английский язык" },
-      "Geografiya": { en: "Geography", de: "Geografie", fr: "Géographie", ru: "География" },
-      "Informatika": { en: "Computer Science", de: "Informatik", fr: "Informatique", ru: "Информатика" },
-      "Rus tili": { en: "Russian", de: "Russisch", fr: "Russe", ru: "Русский язык" },
-      "Huquq": { en: "Law", de: "Recht", fr: "Droit", ru: "Право" },
-      "Musiqa madaniyati": { en: "Music", de: "Musik", fr: "Musique", ru: "Музыка" },
-      "Jismoniy tarbiya": { en: "Physical Education", de: "Sport", fr: "Éducation physique", ru: "Физкультура" }
+      "Matematika": { en: "Mathematics", de: "Mathematik", fr: "Mathématiques", ru: "Математика", tr: "Matematik" },
+      "Ona tili va adabiyot": { en: "Mother Tongue & Literature", de: "Muttersprache & Literatur", fr: "Langue maternelle & Littérature", ru: "Родной язык и литература", tr: "Ana Dil ve Edebiyat" },
+      "Tarix": { en: "History", de: "Geschichte", fr: "Histoire", ru: "История", tr: "Tarih" },
+      "Fizika": { en: "Physics", de: "Physik", fr: "Physique", ru: "Физика", tr: "Fizik" },
+      "Kimyo": { en: "Chemistry", de: "Chemie", fr: "Chimie", ru: "Химия", tr: "Kimya" },
+      "Biologiya": { en: "Biology", de: "Biologie", fr: "Biologie", ru: "Биология", tr: "Biyoloji" },
+      "Ingliz tili": { en: "English", de: "Englisch", fr: "Anglais", ru: "Английский язык", tr: "İngilizce" },
+      "Geografiya": { en: "Geography", de: "Geografie", fr: "Géographie", ru: "География", tr: "Coğrafya" },
+      "Informatika": { en: "Computer Science", de: "Informatik", fr: "Informatique", ru: "Информатика", tr: "Bilişim" },
+      "Rus tili": { en: "Russian", de: "Russisch", fr: "Russe", ru: "Русский язык", tr: "Rusça" },
+      "Huquq": { en: "Law", de: "Recht", fr: "Droit", ru: "Право", tr: "Hukuk" },
+      "Musiqa madaniyati": { en: "Music", de: "Musik", fr: "Musique", ru: "Музыка", tr: "Müzik" },
+      "Jismoniy tarbiya": { en: "Physical Education", de: "Sport", fr: "Éducation physique", ru: "Физкультура", tr: "Beden Eğitimi" }
     };
 
+    // UI text-node dictionary for buttons, headings, tabs, badges, labels
+    const UI_EXACT_I18N = [
+      ["Asosiy menyu", { en: "Main menu", de: "Hauptmenü", fr: "Menu principal", ru: "Главное меню", tr: "Ana menü" }],
+      ["Orqaga", { en: "Back", de: "Zurück", fr: "Retour", ru: "Назад", tr: "Geri" }],
+      ["Keyingi", { en: "Next", de: "Weiter", fr: "Suivant", ru: "Далее", tr: "İleri" }],
+      ["Yopish", { en: "Close", de: "Schließen", fr: "Fermer", ru: "Закрыть", tr: "Kapat" }],
+      ["Saqlash", { en: "Save", de: "Speichern", fr: "Enregistrer", ru: "Сохранить", tr: "Kaydet" }],
+      ["Yakunlash", { en: "Finish", de: "Beenden", fr: "Terminer", ru: "Завершить", tr: "Bitir" }],
+      ["Testni yakunlash", { en: "Finish test", de: "Test beenden", fr: "Terminer le test", ru: "Завершить тест", tr: "Testi bitir" }],
+      ["Testni boshlash", { en: "Start test", de: "Test starten", fr: "Commencer le test", ru: "Начать тест", tr: "Teste başla" }],
+      ["Sinovni boshlash", { en: "Start exam", de: "Prüfung starten", fr: "Commencer l'examen", ru: "Начать экзамен", tr: "Sınava başla" }],
+      ["Barcha maktablar", { en: "All schools", de: "Alle Schulen", fr: "Toutes les écoles", ru: "Все школы", tr: "Tüm okullar" }],
+      ["Yashil", { en: "Green", de: "Grün", fr: "Vert", ru: "Зелёная", tr: "Yeşil" }],
+      ["Sariq", { en: "Yellow", de: "Gelb", fr: "Jaune", ru: "Жёлтая", tr: "Sarı" }],
+      ["Qizil", { en: "Red", de: "Rot", fr: "Rouge", ru: "Красная", tr: "Kırmızı" }],
+      ["1-maktab · Yangi baholash", { en: "School #1 · New Assessment", de: "Schule Nr. 1 · Neue Bewertung", fr: "École n° 1 · Nouvelle évaluation", ru: "Школа № 1 · Новая оценка", tr: "Okul #1 · Yeni Değerlendirme" }],
+      ["O'quvchi", { en: "Student", de: "Schüler", fr: "Élève", ru: "Ученик", tr: "Öğrenci" }],
+      ["O'qituvchi", { en: "Teacher", de: "Lehrkraft", fr: "Enseignant", ru: "Учитель", tr: "Öğretmen" }],
+      ["Maktab rahbari", { en: "School Leader", de: "Schulleitung", fr: "Direction d'école", ru: "Руководитель школы", tr: "Okul Müdürü" }],
+      ["Tanlov fan", { en: "Elective Subject", de: "Wahlfach", fr: "Matière au choix", ru: "Предмет по выбору", tr: "Seçmeli Ders" }],
+      ["Majburiy fan", { en: "Mandatory Subject", de: "Pflichtfach", fr: "Matière obligatoire", ru: "Обязательный предмет", tr: "Zorunlu Ders" }],
+      ["Maktab", { en: "School", de: "Schule", fr: "École", ru: "Школа", tr: "Okul" }],
+      ["Rol", { en: "Role", de: "Rolle", fr: "Rôle", ru: "Роль", tr: "Rol" }],
+      ["Sinf", { en: "Grade", de: "Klasse", fr: "Classe", ru: "Класс", tr: "Sınıf" }],
+      ["Yosh", { en: "Age", de: "Alter", fr: "Âge", ru: "Возраст", tr: "Yaş" }],
+      ["Lug'at", { en: "Vocabulary", de: "Wortschatz", fr: "Vocabulaire", ru: "Словарь", tr: "Sözlük" }],
+      ["Grammatika", { en: "Grammar", de: "Grammatik", fr: "Grammaire", ru: "Грамматика", tr: "Dilbilgisi" }],
+      ["Chiqish", { en: "Exit", de: "Beenden", fr: "Quitter", ru: "Выход", tr: "Çıkış" }],
+      ["Yuklab olish", { en: "Download", de: "Herunterladen", fr: "Télécharger", ru: "Скачать", tr: "İndir" }],
+      ["Admin paneli", { en: "Admin Panel", de: "Admin-Panel", fr: "Panneau Admin", ru: "Админ-панель", tr: "Yönetici Paneli" }]
+    ];
+
     const PHRASE_I18N = [
-      ["toping.", { en: "find.", de: "bestimmen.", fr: "trouvez.", ru: "найдите." }],
-      ["hisoblang.", { en: "calculate.", de: "berechnen.", fr: "calculez.", ru: "вычислите." }],
-      ["aniqlang.", { en: "determine.", de: "ermitteln.", fr: "déterminez.", ru: "определите." }],
-      ["qiymatini toping", { en: "find the value of", de: "bestimmen Sie den Wert von", fr: "trouvez la valeur de", ru: "найдите значение" }],
-      ["nechaga teng", { en: "equals what", de: "ergibt was", fr: "est égal à quoi", ru: "чему равно" }],
-      ["necha", { en: "how many / what", de: "wie viele", fr: "combien", ru: "сколько" }],
-      ["agar ", { en: "if ", de: "wenn ", fr: "si ", ru: "если " }],
-      ["bo'lsa,", { en: "then,", de: "dann,", fr: "alors,", ru: "то," }],
-      ["Massasi ", { en: "Mass ", de: "Masse ", fr: "Masse ", ru: "Масса " }],
-      ["tezlik bilan", { en: "with speed", de: "mit Geschwindigkeit", fr: "à la vitesse de", ru: "со скоростью" }],
-      ["Jami ", { en: "Total ", de: "Gesamt ", fr: "Total ", ru: "Всего " }],
-      ["o'rtacha ", { en: "average ", de: "Durchschnitt ", fr: "moyenne ", ru: "среднее " }],
-      ["soat", { en: "hours", de: "Stunden", fr: "heures", ru: "ч." }],
-      ["kishi", { en: "people", de: "Personen", fr: "personnes", ru: "чел." }],
-      ["Qutida ", { en: "In a box ", de: "In einer Schachtel ", fr: "Dans une boîte ", ru: "В коробке " }],
-      ["shahar", { en: "city", de: "Stadt", fr: "ville", ru: "город" }],
-      ["Chizmada ", { en: "In the diagram ", de: "Im Diagramm ", fr: "Sur le schéma ", ru: "На рисунке " }],
-      ["Rasmdagi ", { en: "In the figure ", de: "In der Abbildung ", fr: "Sur la figure ", ru: "На рисунке " }],
-      ["Grafikda ", { en: "In the graph ", de: "Im Graphen ", fr: "Sur le graphique ", ru: "На графике " }],
-      ["Eritma", { en: "Solution", de: "Lösung", fr: "Solution", ru: "Раствор" }],
-      ["eritma", { en: "solution", de: "Lösung", fr: "solution", ru: "раствор" }],
-      ["tuz ", { en: "salt ", de: "Salz ", fr: "sel ", ru: "соль " }],
-      ["suv ", { en: "water ", de: "Wasser ", fr: "eau ", ru: "вода " }],
-      ["normal sharoitda", { en: "at STP", de: "bei Normalbedingungen", fr: "aux conditions normales", ru: "при н.у." }],
-      ["nukleotid", { en: "nucleotide", de: "Nukleotid", fr: "nucléotide", ru: "нуклеотид" }],
-      ["aminokislota", { en: "amino acid", de: "Aminosäure", fr: "acide aminé", ru: "аминокислота" }],
-      ["kuchlanish", { en: "voltage", de: "Spannung", fr: "tension", ru: "напряжение" }],
-      ["qarshilik", { en: "resistance", de: "Widerstand", fr: "résistance", ru: "сопротивление" }],
-      ["kinetik energiyasini", { en: "kinetic energy", de: "kinetische Energie", fr: "énergie cinétique", ru: "кинетическую энергию" }],
-      ["Qaysi ", { en: "Which ", de: "Welche(r) ", fr: "Quel(le) ", fr: "Quel ", ru: "Какой " }],
-      ["1-qadam:", { en: "Step 1:", de: "Schritt 1:", fr: "Étape 1:", ru: "Шаг 1:" }],
-      ["2-qadam:", { en: "Step 2:", de: "Schritt 2:", fr: "Étape 2:", ru: "Шаг 2:" }],
-      ["3-qadam:", { en: "Step 3:", de: "Schritt 3:", fr: "Étape 3:", ru: "Шаг 3:" }]
+      ["toping.", { en: "find.", de: "bestimmen.", fr: "trouvez.", ru: "найдите.", tr: "bulun." }],
+      ["hisoblang.", { en: "calculate.", de: "berechnen.", fr: "calculez.", ru: "вычислите.", tr: "hesaplayın." }],
+      ["aniqlang.", { en: "determine.", de: "ermitteln.", fr: "déterminez.", ru: "определите.", tr: "belirleyin." }],
+      ["qiymatini toping", { en: "find the value of", de: "bestimmen Sie den Wert von", fr: "trouvez la valeur de", ru: "найдите значение", tr: "değerini bulun" }],
+      ["nechaga teng", { en: "equals what", de: "ergibt was", fr: "est égal à quoi", ru: "чему равно", tr: "kaça eşittir" }],
+      ["necha", { en: "how many", de: "wie viele", fr: "combien", ru: "сколько", tr: "kaç" }],
+      ["agar ", { en: "if ", de: "wenn ", fr: "si ", ru: "если ", tr: "eğer " }],
+      ["bo'lsa,", { en: "then,", de: "dann,", fr: "alors,", ru: "то,", tr: "ise," }],
+      ["Massasi ", { en: "Mass ", de: "Masse ", fr: "Masse ", ru: "Масса ", tr: "Kütle " }],
+      ["tezlik bilan", { en: "with speed", de: "mit Geschwindigkeit", fr: "à la vitesse de", ru: "со скоростью", tr: "hızla" }],
+      ["Jami ", { en: "Total ", de: "Gesamt ", fr: "Total ", ru: "Всего ", tr: "Toplam " }],
+      ["o'rtacha ", { en: "average ", de: "Durchschnitt ", fr: "moyenne ", ru: "среднее ", tr: "ortalama " }],
+      ["soat", { en: "hours", de: "Stunden", fr: "heures", ru: "ч.", tr: "saat" }],
+      ["kishi", { en: "people", de: "Personen", fr: "personnes", ru: "чел.", tr: "kişi" }],
+      ["1-qadam:", { en: "Step 1:", de: "Schritt 1:", fr: "Étape 1:", ru: "Шаг 1:", tr: "Adım 1:" }],
+      ["2-qadam:", { en: "Step 2:", de: "Schritt 2:", fr: "Étape 2:", ru: "Шаг 2:", tr: "Adım 2:" }],
+      ["3-qadam:", { en: "Step 3:", de: "Schritt 3:", fr: "Étape 3:", ru: "Шаг 3:", tr: "Adım 3:" }],
+      ["Yangi baholash", { en: "New Assessment", de: "Neue Bewertung", fr: "Nouvelle évaluation", ru: "Новая оценка", tr: "Yeni Değerlendirme" }],
+      ["kunlik seriya", { en: "day streak", de: "Tage Serie", fr: "jours de série", ru: "дн. подряд", tr: "günlük seri" }],
+      ["savol", { en: "questions", de: "Fragen", fr: "questions", ru: "вопр.", tr: "soru" }],
+      ["ball", { en: "pts", de: "Pkt", fr: "pts", ru: "балл.", tr: "puan" }],
+      ["-maktab", { en: " school", de: " Schule", fr: " école", ru: " школа", tr: " okul" }],
+      ["-sinf", { en: " grade", de: " Klasse", fr: " classe", ru: " класс", tr: " sınıf" }],
+      ["yosh", { en: "y/o", de: "J.", fr: "ans", ru: "лет", tr: "yaş" }]
     ];
 
     function localizeTextByPhrases(text, lang) {
@@ -6535,6 +6603,45 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       };
     }
 
+    function translateVisibleUi(lang) {
+      const safeLang = SUPPORTED_WEB_LANGS.includes(lang) ? lang : "uz";
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const p = node.parentElement;
+          if (!p) return NodeFilter.FILTER_REJECT;
+          const tag = p.tagName;
+          if (tag === "SCRIPT" || tag === "STYLE" || tag === "OPTION") return NodeFilter.FILTER_REJECT;
+          if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!__origTextNodes.has(node)) {
+          __origTextNodes.set(node, node.nodeValue);
+        }
+        const orig = __origTextNodes.get(node);
+        if (safeLang === "uz") {
+          node.nodeValue = orig;
+          continue;
+        }
+        const trimmed = orig.trim();
+        let replaced = orig;
+        const exact = UI_EXACT_I18N.find(([k]) => k === trimmed);
+        if (exact && exact[1][safeLang]) {
+          replaced = orig.replace(trimmed, exact[1][safeLang]);
+        } else {
+          replaced = localizeTextByPhrases(orig, safeLang);
+        }
+        node.nodeValue = replaced;
+      }
+      document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach(el => {
+        if (!__origPlaceholders.has(el)) __origPlaceholders.set(el, el.getAttribute("placeholder") || "");
+        const origPh = __origPlaceholders.get(el);
+        el.setAttribute("placeholder", safeLang === "uz" ? origPh : localizeTextByPhrases(origPh, safeLang));
+      });
+    }
+
     function applyPlatformLanguage(lang) {
       const safeLang = SUPPORTED_WEB_LANGS.includes(lang) ? lang : "uz";
       window.__platformLang = safeLang;
@@ -6545,6 +6652,9 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       const t = I18N_WEB[safeLang];
       document.title = t.title;
 
+      // Run global reversible DOM translation first, then set crisp hero strings
+      try { translateVisibleUi(safeLang); } catch (e) {}
+
       const h1 = document.querySelector("header h1");
       if (h1) h1.textContent = t.headerTitle;
       const hSub = document.querySelector("header p");
@@ -6553,37 +6663,43 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       if (adminBtn) adminBtn.textContent = t.adminBtn;
       const zuhraText = document.getElementById("zuhraMentorText");
       if (zuhraText) zuhraText.textContent = t.zuhraTip;
+      const zuhraTitleEl = document.querySelector('section[aria-label="Zuhra AI Mentor"] span.text-sm.font-extrabold');
+      if (zuhraTitleEl) zuhraTitleEl.textContent = t.zuhraTitle;
       const tipBtn = document.querySelector('button[onclick="cycleZuhraTip()"]');
       if (tipBtn) tipBtn.textContent = t.tipBtn;
 
       const cards = document.querySelectorAll("#mainSectionCardsGrid > button");
       if (cards[0]) {
-        const badge = cards[0].querySelector("span");
+        const sp = cards[0].querySelectorAll("span");
         const h2 = cards[0].querySelector("h2");
         const p = cards[0].querySelector("p");
-        const cta = cards[0].querySelectorAll("span")[1];
-        if (badge) badge.textContent = t.card1Badge;
+        if (sp[0]) sp[0].textContent = t.card1Badge;
         if (h2) h2.textContent = t.card1Title;
         if (p) p.textContent = t.card1Desc;
-        if (cta) cta.textContent = t.card1Cta;
+        if (sp[1]) sp[1].textContent = t.card1Cta;
       }
       if (cards[1]) {
+        const sp = cards[1].querySelectorAll("span");
         const h2 = cards[1].querySelector("h2");
-        const cta = cards[1].querySelectorAll("span")[1];
+        const p = cards[1].querySelector("p");
+        if (sp[0]) sp[0].textContent = t.card2Badge;
         if (h2) h2.textContent = t.card2Title;
-        if (cta) cta.textContent = t.card2Cta;
+        if (p) p.textContent = t.card2Desc;
+        if (sp[1]) sp[1].textContent = t.card2Cta;
       }
       if (cards[2]) {
+        const sp = cards[2].querySelectorAll("span");
         const h2 = cards[2].querySelector("h2");
-        const cta = cards[2].querySelectorAll("span")[1];
+        const p = cards[2].querySelector("p");
+        if (sp[0]) sp[0].textContent = t.card3Badge;
         if (h2) h2.textContent = t.card3Title;
-        if (cta) cta.textContent = t.card3Cta;
+        if (p) p.textContent = t.card3Desc;
+        if (sp[1]) sp[1].textContent = t.card3Cta;
       }
     }
 
     function changePlatformLanguage(lang) {
       applyPlatformLanguage(lang);
-      // Re-render active question containers if visible
       try {
         if (typeof renderDiagnosticQuestions === "function") renderDiagnosticQuestions();
         if (typeof renderAbituriyentQuestions === "function") renderAbituriyentQuestions();
@@ -6592,12 +6708,6 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     }
 
     document.addEventListener("DOMContentLoaded", () => {
-      try {
-        const qp = new URLSearchParams(window.location.search).get("lang");
-        const saved = localStorage.getItem("karmana_lang");
-        const initLang = (qp && SUPPORTED_WEB_LANGS.includes(qp)) ? qp : (saved && SUPPORTED_WEB_LANGS.includes(saved) ? saved : "uz");
-        applyPlatformLanguage(initLang);
-      } catch (e) {}
       loadInitialPlatformState();
       populateDropdowns();
       syncSchoolSelection();
@@ -6607,6 +6717,18 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       setLabTab(state.labTab || "vocab");
       updateZuhraHeader();
       goToStep(1);
+      // Apply selected language AFTER initial Uzbek render so nothing overwrites it
+      try {
+        const qp = new URLSearchParams(window.location.search).get("lang");
+        const saved = localStorage.getItem("karmana_lang");
+        const serverLang = window.__platformLang;
+        const initLang = (qp && SUPPORTED_WEB_LANGS.includes(qp))
+          ? qp
+          : (SUPPORTED_WEB_LANGS.includes(serverLang) && serverLang !== "uz")
+            ? serverLang
+            : (saved && SUPPORTED_WEB_LANGS.includes(saved) ? saved : "uz");
+        applyPlatformLanguage(initLang);
+      } catch (e) {}
     });
   </script>
 </body>
@@ -6622,6 +6744,7 @@ LANG_OPTIONS = [
     ("de", "🇩🇪 Deutsch"),
     ("fr", "🇫🇷 Français"),
     ("ru", "🇷🇺 Русский"),
+    ("tr", "🇹🇷 Türkçe"),
     ("uz", "🇺🇿 O'zbekcha"),
 ]
 
@@ -6786,6 +6909,38 @@ I18N_BOT = {
         "info_help": "Адрес платформы: {url}\nИспользуйте /start для открытия меню.",
         "lang_saved": "Язык сохранён: Русский 🇷🇺",
     },
+    "tr": {
+        "choose_lang": "Lütfen dilinizi seçin:",
+        "welcome_reg": (
+            "<b>Karmana İlçesi Eğitim Kalitesi Platformu</b> botuna hoş geldiniz!\n\n"
+            "Platformu kullanmak için lütfen önce kayıt olun.\n"
+            "1/3. <b>Adınızı ve soyadınızı</b> girin:"
+        ),
+        "welcome_back": "Tekrar hoş geldiniz, <b>{name}</b>!\n🏫 Okul: <b>#{school}</b> | 👤 Rol: <b>{role}</b>\n\nAşağıdan bir bölüm seçin:",
+        "btn_open": "🌐 Platformu Aç (Web App)",
+        "btn_rank": "📊 Okul Sıralaması (1. Çeyrek)",
+        "btn_abitur": "🎓 Aday Kartı (DTM)",
+        "btn_lang_contest": "🌍 Dil Yarışması",
+        "btn_help": "ℹ️ Yardım",
+        "btn_change_lang": "🌐 Dili Değiştir",
+        "role_student": "👨‍🎓 Öğrenci",
+        "role_teacher": "👩‍🏫 Öğretmen",
+        "role_leader": "🧑‍💼 Okul Müdürü",
+        "name_err": "Lütfen adınızı ve soyadınızı girin (en az 3 karakter):",
+        "ask_school": "2/3. <b>Okul numaranızı</b> girin (1 ile 33 arası):",
+        "school_err": "Lütfen <b>1 ile 33</b> arasında bir okul numarası girin:",
+        "ask_role": "3/3. <b>Rolünüzü</b> seçin:",
+        "reg_done": "✅ <b>Kayıt tamamlandı!</b>\n\n👤 Ad Soyad: <b>{name}</b>\n🏫 Okul: <b>#{school}</b>\n📌 Rol: <b>{role}</b>\n\nArtık tüm bölümleri kullanabilirsiniz:",
+        "reg_toast": "Başarıyla kayıt oldunuz!",
+        "reg_restart": "Veriler bulunamadı, lütfen baştan başlayın.",
+        "help": "<b>Komutlar:</b>\n/start — Dil seçimi, ana menü ve web platformu\n/admin — Yönetici paneli (Excel ve YZ analizi)\n/status — Servis durumu\n/help — Yardım",
+        "status": "✅ Bot ve web sunucusu çalışıyor.\nAdres: <code>{url}</code>",
+        "info_rank": "📊 <b>Karmana İlçesi (1. çeyrek CHSB · 26 okul)</b>\n• Bölge sıralaması: <b>7. sıra (%76.1)</b>\n• Yeşil: 10 | Sarı: 10 | Kırmızı: 6\n\nDetaylar: {url}",
+        "info_abitur": "🎓 <b>Aday Kartı (189.0 puan · 90 soru)</b>\n• 3 zorunlu ders: 30 soru (33.0 puan)\n• 2 seçmeli ders: 60 soru (156.0 puan)\n\nTeste başla: {url}",
+        "info_xorijiy": "🌍 <b>Yabancı Dil Yarışması ve Laboratuvar</b>\n• 2 takım (5'er üye), 30 soruluk test (50.0 puan).\n\nAç: {url}",
+        "info_help": "Platform adresi: {url}\nMenüyü açmak için /start komutunu gönderin.",
+        "lang_saved": "Dil kaydedildi: Türkçe 🇹🇷",
+    },
 }
 
 
@@ -6823,6 +6978,7 @@ def language_select_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="🇷🇺 Русский", callback_data="set_lang_ru"),
             ],
             [
+                InlineKeyboardButton(text="🇹🇷 Türkçe", callback_data="set_lang_tr"),
                 InlineKeyboardButton(text="🇺🇿 O'zbekcha", callback_data="set_lang_uz"),
             ],
         ]
@@ -6857,12 +7013,20 @@ def main_menu_keyboard(lang: str = "uz") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-def admin_menu_keyboard() -> InlineKeyboardMarkup:
+def admin_menu_keyboard(lang: str = "uz") -> InlineKeyboardMarkup:
+    labels = {
+        "uz": ("📥 Excel hisobot (.xls)", "🤖 Rahbarlar AI tahlili", "📊 Umumiy statistika"),
+        "en": ("📥 Download Excel (.xls)", "🤖 Leaders AI Analysis", "📊 Overall Stats"),
+        "de": ("📥 Excel herunterladen (.xls)", "🤖 Schulleitung KI-Analyse", "📊 Statistik"),
+        "fr": ("📥 Télécharger Excel (.xls)", "🤖 Analyse IA Direction", "📊 Statistiques"),
+        "ru": ("📥 Скачать Excel (.xls)", "🤖 ИИ-анализ руководителей", "📊 Общая статистика"),
+        "tr": ("📥 Excel İndir (.xls)", "🤖 Müdürler YZ Analizi", "📊 Genel İstatistik"),
+    }.get(lang, ("📥 Excel hisobot (.xls)", "🤖 Rahbarlar AI tahlili", "📊 Umumiy statistika"))
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="📥 Excel hisobotni yuklab olish (.xls)", callback_data="admin_export_xls")],
-            [InlineKeyboardButton(text="🤖 Rahbarlar AI tahlili", callback_data="admin_leaders_ai")],
-            [InlineKeyboardButton(text="📊 Umumiy statistika", callback_data="admin_stats")],
+            [InlineKeyboardButton(text=labels[0], callback_data="admin_export_xls")],
+            [InlineKeyboardButton(text=labels[1], callback_data="admin_leaders_ai")],
+            [InlineKeyboardButton(text=labels[2], callback_data="admin_stats")],
         ]
     )
 
@@ -6890,7 +7054,7 @@ async def prompt_registration(message: Message, state: FSMContext, lang: str = "
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
     await message.answer(
-        "🌐 Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык:",
+        "🌐 Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык / Dil seçin:",
         reply_markup=language_select_keyboard(),
     )
 
@@ -6899,7 +7063,7 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
 async def cb_open_lang_picker(callback: CallbackQuery) -> None:
     if callback.message:
         await callback.message.answer(
-            "🌐 Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык:",
+            "🌐 Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык / Dil seçin:",
             reply_markup=language_select_keyboard(),
         )
     await callback.answer()
@@ -6952,13 +7116,18 @@ async def cmd_admin(message: Message) -> None:
         return
 
     leader_count = sum(1 for r in test_results if r.get("role") == "Maktab rahbari")
+    lang = get_user_lang(user_id)
+    admin_hdr = {
+        "uz": "🛠 <b>Admin boshqaruv paneli</b>\n\n👥 Botdan ro'yxatdan o'tganlar: <b>{u}</b>\n📝 Jami test natijalari: <b>{r}</b>\n🧑‍💼 Rahbarlar testlari: <b>{l}</b>",
+        "en": "🛠 <b>Admin Panel</b>\n\n👥 Registered users: <b>{u}</b>\n📝 Total test results: <b>{r}</b>\n🧑‍💼 Leader tests (AI): <b>{l}</b>",
+        "de": "🛠 <b>Admin-Panel</b>\n\n👥 Registrierte Nutzer: <b>{u}</b>\n📝 Testergebnisse gesamt: <b>{r}</b>\n🧑‍💼 Schulleitungstests (KI): <b>{l}</b>",
+        "fr": "🛠 <b>Panneau Admin</b>\n\n👥 Utilisateurs inscrits : <b>{u}</b>\n📝 Résultats de tests : <b>{r}</b>\n🧑‍💼 Tests direction (IA) : <b>{l}</b>",
+        "ru": "🛠 <b>Админ-панель</b>\n\n👥 Зарегистрировано пользователей: <b>{u}</b>\n📝 Всего результатов тестов: <b>{r}</b>\n🧑‍💼 Тесты руководителей (ИИ): <b>{l}</b>",
+        "tr": "🛠 <b>Yönetici Paneli</b>\n\n👥 Kayıtlı kullanıcılar: <b>{u}</b>\n📝 Toplam test sonuçları: <b>{r}</b>\n🧑‍💼 Müdür testleri (YZ): <b>{l}</b>",
+    }[lang].format(u=len(registered_users), r=len(test_results), l=leader_count)
     await message.answer(
-        "🛠 <b>Admin boshqaruv paneli</b>\n\n"
-        f"👥 Botdan ro'yxatdan o'tganlar: <b>{len(registered_users)}</b> nafar\n"
-        f"📝 Jami test natijalari: <b>{len(test_results)}</b> ta\n"
-        f"🧑‍💼 Maktab rahbarlari testlari (AI tahlil): <b>{leader_count}</b> ta\n\n"
-        "Kerakli bo'limni tanlang:",
-        reply_markup=admin_menu_keyboard(),
+        admin_hdr,
+        reply_markup=admin_menu_keyboard(lang),
         parse_mode="HTML",
     )
 
@@ -7141,7 +7310,15 @@ async def cb_help(callback: CallbackQuery) -> None:
 
 
 async def handle_index(request: web.Request) -> web.Response:
-    return web.Response(text=PLATFORM_HTML, content_type="text/html", charset="utf-8")
+    lang = request.query.get("lang", "uz").strip().lower()
+    if lang not in I18N_BOT:
+        lang = "uz"
+    html_out = PLATFORM_HTML.replace(
+        'window.__platformLang = "uz";',
+        f'window.__platformLang = "{lang}";',
+        1,
+    )
+    return web.Response(text=html_out, content_type="text/html", charset="utf-8")
 
 
 async def handle_health(request: web.Request) -> web.Response:
