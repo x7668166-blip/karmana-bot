@@ -6519,6 +6519,76 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
     // UI text-node dictionary for buttons, headings, tabs, badges, labels
     const UI_EXACT_I18N = [
+      ["Har bir maktab, rol va foydalanuvchi uchun alohida ma'lumotlar saqlanadi.", {
+        en: "Separate data is saved for each school, role, and user.",
+        de: "Für jede Schule, Rolle und jeden Nutzer werden getrennte Daten gespeichert.",
+        fr: "Des données distinctes sont enregistrées pour chaque école, rôle et utilisateur.",
+        ru: "Для каждой школы, роли и пользователя сохраняются отдельные данные.",
+        tr: "Her okul, rol ve kullanıcı için ayrı veriler kaydedilir."
+      }],
+      ["Masalan: Azizbek Karimov", {
+        en: "e.g., Azizbek Karimov",
+        de: "z. B. Azizbek Karimov",
+        fr: "ex. : Azizbek Karimov",
+        ru: "Например: Азизбек Каримов",
+        tr: "Örn: Azizbek Karimov"
+      }],
+      ["O'quvchi (BBA/DTM · 30 savol)", {
+        en: "Student (BBA/DTM · 30 questions)",
+        de: "Schüler (BBA/DTM · 30 Fragen)",
+        fr: "Élève (BBA/DTM · 30 questions)",
+        ru: "Ученик (BBA/DTM · 30 вопр.)",
+        tr: "Öğrenci (BBA/DTM · 30 soru)"
+      }],
+      ["O'qituvchi (Attestatsiya · 40 savol)", {
+        en: "Teacher (Attestation · 40 questions)",
+        de: "Lehrkraft (Attestation · 40 Fragen)",
+        fr: "Enseignant (Attestation · 40 questions)",
+        ru: "Учитель (Аттестация · 40 вопр.)",
+        tr: "Öğretmen (Değerlendirme · 40 soru)"
+      }],
+      ["Maktab rahbari (Boshqaruv & Ta'lim sifati · 40 savol × 2.5 ball = 100 ball)", {
+        en: "School Leader (Management & Quality · 40 q × 2.5 pts = 100 pts)",
+        de: "Schulleitung (Management & Qualität · 40 Fr. × 2,5 Pkt = 100 Pkt)",
+        fr: "Direction d'école (Gestion & Qualité · 40 q × 2,5 pts = 100 pts)",
+        ru: "Руководитель школы (Управление и качество · 40 вопр. × 2,5 б. = 100 б.)",
+        tr: "Okul Müdürü (Yönetim ve Kalite · 40 soru × 2,5 p. = 100 p.)"
+      }],
+      ["30 savollik test sinovi (Maksimal: 50 ball)", {
+        en: "30-question test (Max: 50 pts)",
+        de: "30-Fragen-Test (Max: 50 Pkt)",
+        fr: "Test de 30 questions (Max : 50 pts)",
+        ru: "Тест из 30 вопросов (Макс.: 50 баллов)",
+        tr: "30 soruluk test (Maks: 50 puan)"
+      }],
+      ["90 savollik Abituriyent sinovi (189.0 ball)", {
+        en: "90-question Applicant Exam (189.0 pts)",
+        de: "90-Fragen-Bewerberprüfung (189.0 Pkt)",
+        fr: "Examen Candidat 90 questions (189.0 pts)",
+        ru: "Экзамен абитуриента: 90 вопросов (189.0 балла)",
+        tr: "90 soruluk Aday Sınavı (189.0 puan)"
+      }],
+      ["2-QADAM · Maktab va rol sozlamalari", {
+        en: "STEP 2 · School & role settings",
+        de: "SCHRITT 2 · Schul- & Rolleneinstellungen",
+        fr: "ÉTAPE 2 · Paramètres école & rôle",
+        ru: "ШАГ 2 · Настройки школы и роли",
+        tr: "2. ADIM · Okul ve rol ayarları"
+      }],
+      ["Tuman yoki shaharni qidiring...", {
+        en: "Search district or city...",
+        de: "Bezirk oder Stadt suchen...",
+        fr: "Rechercher un district ou une ville...",
+        ru: "Поиск района или города...",
+        tr: "İlçe veya şehir ara..."
+      }],
+      ["Adabiy imlo me'yoriga ko'ra qaysi variant to'g'ri yozilgan?", {
+        en: "Which option is spelled correctly according to literary orthography?",
+        de: "Welche Variante ist nach der literarischen Rechtschreibung richtig geschrieben?",
+        fr: "Quelle option est correctement orthographiée selon la norme littéraire ?",
+        ru: "Какой вариант написан правильно согласно литературной орфографии?",
+        tr: "Edebi yazım kurallarına göre hangi seçenek doğru yazılmıştır?"
+      }],
       ["1-CHORAK CHSB · 26 YANGI BAHOLASH MAKTABI · VILOYATDA 7-O'RIN (76,1%)", {
         en: "Q1 CHSB · 26 NEW ASSESSMENT SCHOOLS · 7TH IN REGION (76.1%)",
         de: "Q1 CHSB · 26 SCHULEN NEUE BEWERTUNG · 7. IN REGION (76,1%)",
@@ -6885,6 +6955,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       const qLblTop = { en: "QUESTION", de: "FRAGE", fr: "QUESTION", ru: "ВОПРОС", tr: "SORU" }[lang];
       const sLblTop = { en: "SCORE", de: "PUNKTE", fr: "SCORE", ru: "БАЛЛ", tr: "PUAN" }[lang];
       if (qLblTop && sLblTop) s = s.replace(/SAVOL\s+(\d+\s*\/\s*\d+)\s*·\s*BALL:\s*(\d+)/gi, `${qLblTop} $1 · ${sLblTop}: $2`);
+      const qNumEarly = { en: "Question $1", de: "Frage $1", fr: "Question $1", ru: "Вопрос $1", tr: "Soru $1" }[lang];
+      if (qNumEarly) s = s.replace(/\b(\d+)-savol\b/gi, qNumEarly);
       if (qWord) s = s.replace(/\bsavol\b/gi, qWord);
       if (ptsWord) s = s.replace(/\bball\b/gi, ptsWord);
       if (pcsWord !== undefined) s = s.replace(/\b(\d+)\s+ta\b/gi, pcsWord ? `$1 ${pcsWord}` : "$1");
@@ -6947,6 +7019,39 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       if (leaderWord) s = s.replace(/\bMaktab rahbari\b/g, leaderWord);
       if (badgeAge) s = s.replace(/(\d+)\s+yosh\b/gi, `$1 ${badgeAge}`);
 
+      // Additional Step-2 / Step-3 / Abituriyent dynamic patterns (all 5 non-uz langs)
+      const qNumTpl = { en: "Question $1", de: "Frage $1", fr: "Question $1", ru: "Вопрос $1", tr: "Soru $1" }[lang];
+      const selTpl = { en: "Answered: $1", de: "Beantwortet: $1", fr: "Répondu : $1", ru: "Отвечено: $1", tr: "Cevaplanan: $1" }[lang];
+      const modeWord = { en: "Mode:", de: "Modus:", fr: "Mode :", ru: "Режим:", tr: "Mod:" }[lang];
+      const maxWord = { en: "Max:", de: "Max:", fr: "Max :", ru: "Макс.:", tr: "Maks:" }[lang];
+      const flWord = { en: "Foreign lang:", de: "Fremdspr.:", fr: "Langue étr. :", ru: "Ин. язык:", tr: "Yabancı dil:" }[lang];
+      const mandWord = { en: "Mandatory", de: "Pflicht", fr: "Obligatoires", ru: "Обяз.", tr: "Zorunlu" }[lang];
+      const elecWord = { en: "Elective:", de: "Wahlfach:", fr: "Au choix :", ru: "По выбору:", tr: "Seçmeli:" }[lang];
+      const gramTpl = {
+        en: 'Find the line showing the correct grammatical property of "$1".',
+        de: 'Finden Sie die Zeile mit der richtigen grammatischen Eigenschaft von „$1“.',
+        fr: 'Trouvez la ligne indiquant la propriété grammaticale correcte de « $1 ».',
+        ru: 'Найдите строку с правильной грамматической характеристикой слова «$1».',
+        tr: '"$1" kelimesinin doğru dilbilgisi özelliğini gösteren satırı bulun.'
+      }[lang];
+      if (qNumTpl) s = s.replace(/\b(\d+)-savol\b/gi, qNumTpl);
+      if (selTpl) s = s.replace(/Belgilandi:\s*(\d+\s*\/\s*\d+)/gi, selTpl);
+      if (modeWord) s = s.replace(/\bRejim:/g, modeWord);
+      if (maxWord) s = s.replace(/\bMaksimal:/g, maxWord);
+      if (flWord) s = s.replace(/Chet tili:/g, flWord);
+      if (mandWord) s = s.replace(/\bMajburiy\b/g, mandWord);
+      if (elecWord) s = s.replace(/\bTanlov:/g, elecWord);
+      if (gramTpl) s = s.replace(/"([^"]+)"\s+so'zining\s+grammatik\s+xususiyati\s+to'g'ri\s+ko'rsatilgan\s+qatorni\s+toping\./gi, gramTpl);
+      s = s.replace(/\((\d+)-maktab\s*\(/gi, "($1-maktab (");
+      // Also handle "1-maktab (New assessment school)" style dropdown options cleanly
+      s = s.replace(/\b(\d+)-maktab\b/gi, { en: "School #$1", de: "Schule Nr. $1", fr: "École n° $1", ru: "Школа № $1", tr: "$1. Okul" }[lang] || "$1-maktab");
+      s = s.replace(/\bSAVOL\s+(\d+\s*\/\s*\d+)\s*·\s*BALL:\s*(\d+)/gi, {
+        en: "QUESTION $1 · SCORE: $2",
+        de: "FRAGE $1 · PUNKTE: $2",
+        fr: "QUESTION $1 · SCORE : $2",
+        ru: "ВОПРОС $1 · БАЛЛ: $2",
+        tr: "SORU $1 · PUAN: $2"
+      }[lang] || "SAVOL $1 · BALL: $2");
       // Translate placeholder strings in UI_EXACT_I18N too!
       return s;
     }
@@ -7165,7 +7270,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       document.title = t.title;
 
       // Run global reversible DOM translation first, then set crisp hero strings
-      window.__translatingDom = true; try { translateVisibleUi(safeLang); } catch (e) {} window.__translatingDom = false;
+      window.__translatingDom = true; try { translateVisibleUi(safeLang); } catch (e) { console.warn("translateVisibleUi error:", e); } window.__translatingDom = false;
 
       const h1 = document.querySelector("header h1");
       if (h1) h1.textContent = t.headerTitle;
