@@ -496,7 +496,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             Abituriyent Kartasi
           </h2>
           <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            3 majburiy fan (33.0 ball) va 2 asosiy fan (93.0 + 63.0 = 156.0 ball) bo'yicha to'liq 90 savollik kirish sinovi.
+            3 ta majburiy fan (33.0 ball) va 2 ta Tanlov fan (93.0 + 63.0 = 156.0 ball) bo'yicha 90 savollik sinov hamda AI OTM tahlili.
           </p>
         </div>
         <span class="text-xs font-extrabold text-amber-800 group-hover:translate-x-0.5 transition">Sinovni boshlash →</span>
@@ -939,27 +939,88 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             </span>
           </div>
           <h2 class="text-xl sm:text-2xl font-black text-amber-950">
-            Abituriyent Kartasi — 3 majburiy + 2 asosiy fan
+            Abituriyent Kartasi — 3 majburiy fan + 2 Tanlov fan
           </h2>
           <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            Majburiy fanlar: Ona tili va adabiyot (10×1.1), Matematika (10×1.1), Tarix (10×1.1) = 33.0 ball. Asosiy fanlar: 1-fan (30×3.1 = 93.0) + 2-fan (30×2.1 = 63.0) = 156.0 ball.
+            O'zingiz 3 ta majburiy fan (har biri 10×1.1 = 11.0 ball, jami 33.0 ball) va 2 ta Tanlov fan (1-fan: 30×3.1 = 93.0 ball, 2-fan: 30×2.1 = 63.0 ball, jami 156.0 ball) hamda kirishni istagan OTM nomini tanlang.
           </p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
-            <label for="abitMainSubject1" class="block text-xs sm:text-sm font-extrabold text-amber-950 mb-2">1-Asosiy fan (30 savol × 3.1 ball)</label>
-            <select id="abitMainSubject1" class="min-h-[48px] w-full p-3.5 rounded-2xl border border-amber-300 bg-white text-sm sm:text-base font-bold text-amber-950"></select>
+        <div class="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-2">
+          <label for="abitTargetUniversity" class="block text-xs sm:text-sm font-extrabold text-amber-950">
+            O'zbekistondagi qaysi oliy ta'lim muassasasiga (OTM) kirish istagingiz bor?
+          </label>
+          <input
+            id="abitTargetUniversity"
+            type="text"
+            list="uzUniversitiesList"
+            placeholder="Masalan: Toshkent axborot texnologiyalari universiteti (TATU) yoki Navoiy davlat universiteti"
+            class="min-h-[48px] w-full p-3.5 rounded-2xl border border-amber-300 bg-white text-sm sm:text-base font-bold text-amber-950 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          />
+          <datalist id="uzUniversitiesList">
+            <option value="O'zbekiston Milliy universiteti (O'zMU)"></option>
+            <option value="Toshkent davlat texnika universiteti (TDTU)"></option>
+            <option value="Toshkent axborot texnologiyalari universiteti (TATU)"></option>
+            <option value="Toshkent davlat iqtisodiyot universiteti (TDIU)"></option>
+            <option value="Toshkent davlat yuridik universiteti (TDYU)"></option>
+            <option value="Toshkent tibbiyot akademiyasi (TTA)"></option>
+            <option value="Toshkent moliya instituti / TDIU"></option>
+            <option value="O'zbekiston davlat jahon tillari universiteti (O'zDJTU)"></option>
+            <option value="Toshkent davlat pedagogika universiteti (TDPU)"></option>
+            <option value="Samarqand davlat universiteti (SamDU)"></option>
+            <option value="Samarqand davlat chet tillar instituti (SamDChTI)"></option>
+            <option value="Samarqand davlat tibbiyot universiteti (SamDTU)"></option>
+            <option value="Buxoro davlat universiteti (BuxDU)"></option>
+            <option value="Buxoro davlat tibbiyot instituti"></option>
+            <option value="Navoiy davlat universiteti (NavDU)"></option>
+            <option value="Navoiy davlat konchilik va texnologiyalar universiteti (NDKTU)"></option>
+            <option value="Qarshi davlat universiteti (QarDU)"></option>
+            <option value="Farg'ona davlat universiteti (FarDU)"></option>
+            <option value="Namangan davlat universiteti (NamDU)"></option>
+            <option value="Andijon davlat universiteti (ADU)"></option>
+            <option value="Urganch davlat universiteti (UrDU)"></option>
+            <option value="Termiz davlat universiteti (TerDU)"></option>
+            <option value="Jizzax davlat pedagogika universiteti (JDPU)"></option>
+            <option value="Guliston davlat universiteti (GulDU)"></option>
+            <option value="Nukus davlat pedagogika instituti"></option>
+          </datalist>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-xs sm:text-sm font-extrabold text-amber-950">3 ta Majburiy fan (har biri 10 savol × 1.1 ball = 11.0 ball)</div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-amber-200">
+              <label for="abitMandSubject1" class="block text-xs font-extrabold text-amber-950 mb-1.5">1-Majburiy fan</label>
+              <select id="abitMandSubject1" class="min-h-[46px] w-full p-3 rounded-2xl border border-amber-300 bg-white text-sm font-bold text-slate-900"></select>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-amber-200">
+              <label for="abitMandSubject2" class="block text-xs font-extrabold text-amber-950 mb-1.5">2-Majburiy fan</label>
+              <select id="abitMandSubject2" class="min-h-[46px] w-full p-3 rounded-2xl border border-amber-300 bg-white text-sm font-bold text-slate-900"></select>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-amber-200">
+              <label for="abitMandSubject3" class="block text-xs font-extrabold text-amber-950 mb-1.5">3-Majburiy fan</label>
+              <select id="abitMandSubject3" class="min-h-[46px] w-full p-3 rounded-2xl border border-amber-300 bg-white text-sm font-bold text-slate-900"></select>
+            </div>
           </div>
-          <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
-            <label for="abitMainSubject2" class="block text-xs sm:text-sm font-extrabold text-amber-950 mb-2">2-Asosiy fan (30 savol × 2.1 ball)</label>
-            <select id="abitMainSubject2" class="min-h-[48px] w-full p-3.5 rounded-2xl border border-amber-300 bg-white text-sm sm:text-base font-bold text-amber-950"></select>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-xs sm:text-sm font-extrabold text-amber-950">2 ta Tanlov fan (156.0 ball)</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
+              <label for="abitMainSubject1" class="block text-xs sm:text-sm font-extrabold text-amber-950 mb-2">1-Tanlov fan (30 savol × 3.1 ball)</label>
+              <select id="abitMainSubject1" class="min-h-[48px] w-full p-3.5 rounded-2xl border border-amber-300 bg-white text-sm sm:text-base font-bold text-amber-950"></select>
+            </div>
+            <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200">
+              <label for="abitMainSubject2" class="block text-xs sm:text-sm font-extrabold text-amber-950 mb-2">2-Tanlov fan (30 savol × 2.1 ball)</label>
+              <select id="abitMainSubject2" class="min-h-[48px] w-full p-3.5 rounded-2xl border border-amber-300 bg-white text-sm sm:text-base font-bold text-amber-950"></select>
+            </div>
           </div>
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-amber-100">
           <span id="abitSelectionStatus" class="text-xs sm:text-sm font-semibold text-slate-600">
-            Ikkita farqli asosiy fanni tanlang va tasdiqlang.
+            3 ta majburiy fan, 2 ta farqli Tanlov fan va maqsad OTM ni kiriting.
           </span>
           <button
             type="button"
@@ -973,7 +1034,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       <div id="abitTestWorkspace" class="hidden space-y-5">
         <div class="bg-amber-950 text-amber-50 rounded-3xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-md border border-amber-500">
           <div>
-            <div id="abitComboSubtitle" class="text-xs sm:text-sm text-amber-200 font-semibold">Majburiy + Asosiy blok</div>
+            <div id="abitComboSubtitle" class="text-xs sm:text-sm text-amber-200 font-semibold">Majburiy + Tanlov blok</div>
             <div class="text-base sm:text-xl font-black mt-0.5">90 savollik Abituriyent sinovi (189.0 ball)</div>
           </div>
           <div class="flex items-center gap-3">
@@ -987,13 +1048,13 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         <!-- FAQAT 90 TA SAVOL TO'LIQ BAJARILGACH CHIQADIGAN YAKUNLASH PANELI -->
         <div id="abitFinalSubmitBar" class="hidden bg-amber-50 border-2 border-amber-400 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-md">
           <div class="text-xs sm:text-sm font-extrabold text-amber-950">
-            Barcha 90 savolga javob berildi! Abituriyent sinovini yakunlashingiz mumkin.
+            Barcha 90 savolga javob berildi! Testni yakunlab, OTM ga kirish imkoniyati bo'yicha AI tahlilni ko'ring.
           </div>
           <button
             type="button"
             onclick="submitAbituriyentExam()"
             class="min-h-[48px] px-6 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow cursor-pointer">
-            Yakunlash
+            Testni yakunlash
           </button>
         </div>
       </div>
@@ -1961,7 +2022,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       abitQuestions: [],
       abitAnswers: {},
       abitSubmitted: false,
-      abitCombo: { main1: "Matematika", main2: "Fizika" },
+      abitCombo: { mand: ["Ona tili va adabiyot", "Matematika", "Tarix"], main1: "Matematika", main2: "Fizika", targetUni: "" },
       teams: {
         1: [
           { name: "Karimov Sardor", grade: "11-sinf" },
@@ -3062,9 +3123,15 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       }
 
       const wfSubj = document.getElementById("wfSubjectSelect");
+      const abM1 = document.getElementById("abitMandSubject1");
+      const abM2 = document.getElementById("abitMandSubject2");
+      const abM3 = document.getElementById("abitMandSubject3");
       const ab1 = document.getElementById("abitMainSubject1");
       const ab2 = document.getElementById("abitMainSubject2");
       wfSubj.innerHTML = "";
+      if (abM1) abM1.innerHTML = "";
+      if (abM2) abM2.innerHTML = "";
+      if (abM3) abM3.innerHTML = "";
       ab1.innerHTML = "";
       ab2.innerHTML = "";
 
@@ -3072,6 +3139,22 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         const o1 = new Option(subj, subj);
         if (subj === state.subject) o1.selected = true;
         wfSubj.appendChild(o1);
+
+        if (abM1) {
+          const om1 = new Option(subj, subj);
+          if (subj === "Ona tili va adabiyot") om1.selected = true;
+          abM1.appendChild(om1);
+        }
+        if (abM2) {
+          const om2 = new Option(subj, subj);
+          if (subj === "Matematika") om2.selected = true;
+          abM2.appendChild(om2);
+        }
+        if (abM3) {
+          const om3 = new Option(subj, subj);
+          if (subj === "Tarix") om3.selected = true;
+          abM3.appendChild(om3);
+        }
 
         const o2 = new Option(subj, subj);
         if (idx === 0) o2.selected = true;
@@ -3981,11 +4064,133 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         .join("");
     }
 
+    // O'zbekiston OTM lari bo'yicha taxminiy o'tish ballari bazasi (189.0 ballik shkala)
+    const UZ_UNIVERSITIES_DB = [
+      { name: "Toshkent davlat yuridik universiteti (TDYU)", aliases: ["tdyu", "yuridik", "huquq"], grant: 174, contract: 146, tags: ["Huquq", "Tarix", "Ona tili va adabiyot"] },
+      { name: "Toshkent tibbiyot akademiyasi (TTA)", aliases: ["tta", "tibbiyot akademiya", "med"], grant: 168, contract: 138, tags: ["Biologiya", "Kimyo"] },
+      { name: "Toshkent davlat iqtisodiyot universiteti (TDIU)", aliases: ["tdiu", "iqtisod", "narxoz", "moliya"], grant: 160, contract: 128, tags: ["Matematika", "Ingliz tili", "Geografiya"] },
+      { name: "O'zbekiston Milliy universiteti (O'zMU)", aliases: ["ozmu", "o'zmu", "milliy"], grant: 154, contract: 118, tags: ["Matematika", "Fizika", "Kimyo", "Biologiya", "Tarix", "Ona tili va adabiyot"] },
+      { name: "Toshkent axborot texnologiyalari universiteti (TATU)", aliases: ["tatu", "axborot", "it"], grant: 152, contract: 112, tags: ["Matematika", "Fizika", "Informatika"] },
+      { name: "Toshkent davlat texnika universiteti (TDTU)", aliases: ["tdtu", "texnika", "politexnika"], grant: 140, contract: 98, tags: ["Matematika", "Fizika", "Informatika"] },
+      { name: "O'zbekiston davlat jahon tillari universiteti (O'zDJTU)", aliases: ["ozdjtu", "o'zdjtu", "jahon tillari"], grant: 156, contract: 122, tags: ["Ingliz tili", "Rus tili", "Ona tili va adabiyot"] },
+      { name: "Toshkent davlat pedagogika universiteti (TDPU)", aliases: ["tdpu", "nizomiy", "pedagogika"], grant: 136, contract: 94, tags: ["Ona tili va adabiyot", "Tarix", "Matematika", "Ingliz tili", "Jismoniy tarbiya", "Musiqa madaniyati"] },
+      { name: "Samarqand davlat tibbiyot universiteti (SamDTU)", aliases: ["samdtu", "samarqand tibbiyot"], grant: 158, contract: 126, tags: ["Biologiya", "Kimyo"] },
+      { name: "Samarqand davlat universiteti (SamDU)", aliases: ["samdu", "samarqand davlat"], grant: 138, contract: 98, tags: ["Matematika", "Fizika", "Kimyo", "Biologiya", "Tarix", "Geografiya", "Ona tili va adabiyot"] },
+      { name: "Samarqand davlat chet tillar instituti (SamDChTI)", aliases: ["samdchti", "samarqand chet"], grant: 148, contract: 110, tags: ["Ingliz tili", "Rus tili"] },
+      { name: "Buxoro davlat tibbiyot instituti", aliases: ["buxoro tibbiyot", "buxdti"], grant: 152, contract: 120, tags: ["Biologiya", "Kimyo"] },
+      { name: "Buxoro davlat universiteti (BuxDU)", aliases: ["buxdu", "buxoro davlat"], grant: 130, contract: 90, tags: ["Matematika", "Tarix", "Ona tili va adabiyot", "Geografiya", "Ingliz tili", "Biologiya"] },
+      { name: "Navoiy davlat universiteti (NavDU)", aliases: ["navdu", "navoiy davlat", "navdpi", "navoiy pedagogika"], grant: 124, contract: 84, tags: ["Matematika", "Fizika", "Tarix", "Ona tili va adabiyot", "Ingliz tili", "Biologiya", "Kimyo", "Geografiya", "Musiqa madaniyati", "Jismoniy tarbiya"] },
+      { name: "Navoiy davlat konchilik va texnologiyalar universiteti (NDKTU)", aliases: ["ndktu", "konchilik", "navoiy tex"], grant: 122, contract: 82, tags: ["Matematika", "Fizika", "Kimyo", "Informatika"] },
+      { name: "Qarshi davlat universiteti (QarDU)", aliases: ["qardu", "qarshi davlat"], grant: 126, contract: 86, tags: ["Matematika", "Fizika", "Tarix", "Ona tili va adabiyot", "Biologiya", "Geografiya"] },
+      { name: "Farg'ona davlat universiteti (FarDU)", aliases: ["fardu", "farg'ona", "fargona"], grant: 128, contract: 88, tags: ["Matematika", "Tarix", "Ona tili va adabiyot", "Ingliz tili", "Biologiya", "Kimyo"] },
+      { name: "Namangan davlat universiteti (NamDU)", aliases: ["namdu", "namangan"], grant: 126, contract: 85, tags: ["Matematika", "Tarix", "Ona tili va adabiyot", "Ingliz tili", "Kimyo"] },
+      { name: "Andijon davlat universiteti (ADU)", aliases: ["adu", "andijon davlat"], grant: 125, contract: 85, tags: ["Matematika", "Tarix", "Ona tili va adabiyot", "Biologiya"] },
+      { name: "Urganch davlat universiteti (UrDU)", aliases: ["urdu", "urganch"], grant: 124, contract: 82, tags: ["Matematika", "Fizika", "Tarix", "Ona tili va adabiyot", "Ingliz tili"] },
+      { name: "Jizzax davlat pedagogika universiteti (JDPU)", aliases: ["jdpu", "jizzax"], grant: 118, contract: 78, tags: ["Ona tili va adabiyot", "Tarix", "Matematika", "Ingliz tili", "Biologiya", "Musiqa madaniyati", "Jismoniy tarbiya"] },
+      { name: "Guliston davlat universiteti (GulDU)", aliases: ["guldu", "guliston"], grant: 116, contract: 76, tags: ["Matematika", "Tarix", "Ona tili va adabiyot", "Biologiya", "Geografiya"] },
+      { name: "Termiz davlat universiteti (TerDU)", aliases: ["terdu", "termiz"], grant: 115, contract: 75, tags: ["Matematika", "Tarix", "Ona tili va adabiyot", "Fizika", "Geografiya"] },
+      { name: "Nukus davlat pedagogika instituti", aliases: ["nukus", "ndpi", "qoraqalpoq"], grant: 110, contract: 72, tags: ["Ona tili va adabiyot", "Tarix", "Matematika", "Ingliz tili", "Jismoniy tarbiya"] }
+    ];
+
+    function findUzUniversity(query) {
+      const q = (query || "").trim().toLowerCase();
+      if (!q) return null;
+      return UZ_UNIVERSITIES_DB.find(u =>
+        u.name.toLowerCase().includes(q) ||
+        q.includes(u.name.toLowerCase()) ||
+        u.aliases.some(a => q.includes(a))
+      ) || null;
+    }
+
+    function analyzeAbituriyentUniversityChance(totalScore, targetUniName, tanlov1, tanlov2) {
+      const matched = findUzUniversity(targetUniName);
+      const refUni = matched || {
+        name: targetUniName || "Tanlangan OTM",
+        grant: 142,
+        contract: 98,
+        isEstimatedDefault: true
+      };
+
+      let targetStatus = "";
+      let targetStatusClass = "";
+      let targetDetail = "";
+      let canEnterTarget = false;
+
+      if (totalScore >= refUni.grant) {
+        canEnterTarget = true;
+        targetStatus = "HA — Grant asosida kirish imkoniyati yuqori";
+        targetStatusClass = "bg-emerald-100 text-emerald-950 border-emerald-400";
+        targetDetail = `Sizning ballingiz (${totalScore}) taxminiy grant chegarasidan (${refUni.grant}) ${(totalScore - refUni.grant).toFixed(1)} ballga yuqori.`;
+      } else if (totalScore >= refUni.contract) {
+        canEnterTarget = true;
+        targetStatus = "HA — Shartnoma (kontrakt) asosida kirish imkoniyati bor";
+        targetStatusClass = "bg-amber-100 text-amber-950 border-amber-400";
+        targetDetail = `Kontrakt chegarasidan (${refUni.contract}) ${(totalScore - refUni.contract).toFixed(1)} ball yuqori. Grant uchun yana ${(refUni.grant - totalScore).toFixed(1)} ball kerak.`;
+      } else {
+        canEnterTarget = false;
+        targetStatus = "HOZIRCHA YO'Q — Ball yetarli emas";
+        targetStatusClass = "bg-rose-100 text-rose-950 border-rose-400";
+        targetDetail = `Kontrakt chegarasigacha (${refUni.contract}) yana ${(refUni.contract - totalScore).toFixed(1)} ball, grantgacha (${refUni.grant}) ${(refUni.grant - totalScore).toFixed(1)} ball yetishmayapti.`;
+      }
+
+      if (refUni.isEstimatedDefault) {
+        targetDetail += " (Eslatma: kiritilgan OTM bazada aniq topilmagani uchun o'rtacha mezon olindi.)";
+      }
+
+      // Tanlov fanlari va ballga mos 5 ta eng yaxshi OTM tavsiyasi
+      const scoredList = UZ_UNIVERSITIES_DB.map(u => {
+        const tagMatch = (u.tags.includes(tanlov1) ? 2 : 0) + (u.tags.includes(tanlov2) ? 2 : 0);
+        const canGrant = totalScore >= u.grant;
+        const canContract = totalScore >= u.contract;
+        const chanceType = canGrant ? "Grant" : canContract ? "Kontrakt" : "Ball yetishmaydi";
+        // Moslik balli: kirish imkoni bor + fan mosligi + ballga yaqinligi
+        let fit = tagMatch * 10;
+        if (canGrant) fit += 60 - Math.min(25, Math.abs(totalScore - u.grant) * 0.4);
+        else if (canContract) fit += 45 - Math.min(20, Math.abs(totalScore - u.contract) * 0.3);
+        else fit += Math.max(0, 20 - (u.contract - totalScore) * 0.5);
+        return { ...u, tagMatch, canGrant, canContract, chanceType, fit };
+      });
+
+      const eligible = scoredList.filter(u => u.canContract).sort((a, b) => b.fit - a.fit);
+      let top5 = eligible.slice(0, 5);
+      if (top5.length < 5) {
+        const rest = scoredList
+          .filter(u => !top5.some(t => t.name === u.name))
+          .sort((a, b) => (a.contract - totalScore) - (b.contract - totalScore));
+        top5 = [...top5, ...rest.slice(0, 5 - top5.length)];
+      }
+
+      return {
+        targetUniName: targetUniName || "Kiritilmagan",
+        canEnterTarget,
+        targetStatus,
+        targetStatusClass,
+        targetDetail,
+        refGrant: refUni.grant,
+        refContract: refUni.contract,
+        top5
+      };
+    }
+
     function confirmAbituriyentSubjects() {
+      const targetUni = (document.getElementById("abitTargetUniversity")?.value || "").trim();
+      const mand1 = document.getElementById("abitMandSubject1")?.value || "Ona tili va adabiyot";
+      const mand2 = document.getElementById("abitMandSubject2")?.value || "Matematika";
+      const mand3 = document.getElementById("abitMandSubject3")?.value || "Tarix";
       const m1 = document.getElementById("abitMainSubject1").value;
       const m2 = document.getElementById("abitMainSubject2").value;
+
+      if (!targetUni) {
+        showToast("Iltimos, qaysi oliy ta'lim muassasasiga kirish istagingiz borligini yozing!");
+        document.getElementById("abitTargetUniversity")?.focus();
+        return;
+      }
+      if (new Set([mand1, mand2, mand3]).size < 3) {
+        showToast("3 ta majburiy fan bir-biridan farqli bo'lishi kerak!");
+        return;
+      }
       if (m1 === m2) {
-        showToast("1-asosiy va 2-asosiy fanlar bir xil bo'lmasligi kerak!");
+        showToast("1-Tanlov fan va 2-Tanlov fan bir xil bo'lmasligi kerak!");
         return;
       }
 
@@ -3995,20 +4200,20 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           .map(q => ({ ...q, points: pts, tag: `[${label} · ${subj} · ${pts} ball]` }));
 
       const full90 = [
-        ...buildBlock("Ona tili va adabiyot", 10, 1.1, "Majburiy"),
-        ...buildBlock("Matematika", 10, 1.1, "Majburiy"),
-        ...buildBlock("Tarix", 10, 1.1, "Majburiy"),
-        ...buildBlock(m1, 30, 3.1, "1-Asosiy"),
-        ...buildBlock(m2, 30, 2.1, "2-Asosiy")
+        ...buildBlock(mand1, 10, 1.1, "Majburiy"),
+        ...buildBlock(mand2, 10, 1.1, "Majburiy"),
+        ...buildBlock(mand3, 10, 1.1, "Majburiy"),
+        ...buildBlock(m1, 30, 3.1, "1-Tanlov fan"),
+        ...buildBlock(m2, 30, 2.1, "2-Tanlov fan")
       ].map((q, idx) => ({ ...q, number: idx + 1 }));
 
-      state.abitCombo = { main1: m1, main2: m2 };
+      state.abitCombo = { mand: [mand1, mand2, mand3], main1: m1, main2: m2, targetUni };
       state.abitQuestions = full90;
       state.abitAnswers = {};
       state.abitSubmitted = false;
 
-      document.getElementById("abitSelectionStatus").textContent = `Tasdiqlandi: ${m1} (3.1) + ${m2} (2.1)`;
-      document.getElementById("abitComboSubtitle").textContent = `Majburiy (30) + ${m1} (30) + ${m2} (30)`;
+      document.getElementById("abitSelectionStatus").textContent = `OTM: ${targetUni} | Majburiy: ${mand1}, ${mand2}, ${mand3} | Tanlov: ${m1} (3.1), ${m2} (2.1)`;
+      document.getElementById("abitComboSubtitle").textContent = `${targetUni} · Majburiy (30) + Tanlov: ${m1} (30) + ${m2} (30)`;
       document.getElementById("abitScoreBanner").classList.add("hidden");
       document.getElementById("abitFinalSubmitBar").classList.add("hidden");
       document.getElementById("abitTestWorkspace").classList.remove("hidden");
@@ -4037,7 +4242,12 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       state.abitSubmitted = true;
 
       const pct = computeSafePercent(total, 189);
-      const comboLabel = `${state.abitCombo.main1} + ${state.abitCombo.main2} (Abituriyent 90)`;
+      const mandStr = (state.abitCombo.mand || []).join(", ");
+      const targetUni = state.abitCombo.targetUni || "";
+      const comboLabel = `${state.abitCombo.main1} + ${state.abitCombo.main2} (Majburiy: ${mandStr}) · OTM: ${targetUni}`;
+
+      const uniAI = analyzeAbituriyentUniversityChance(total, targetUni, state.abitCombo.main1, state.abitCombo.main2);
+      const top5Summary = uniAI.top5.map(u => `${u.name} (${u.chanceType})`).join("; ");
 
       state.xp += Math.max(20, Math.round((total / 189) * 50));
       updateZuhraHeader();
@@ -4056,26 +4266,70 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         totalQ: 90,
         pct,
         stage1: `${correctCnt}/90`,
-        stage2: "—",
-        gaps: pct < 60 ? "Majburiy va asosiy fanlarda qo'shimcha mashqlar zarur" : "Jiddiy bo'shliq aniqlanmadi",
+        stage2: targetUni || "—",
+        gaps: `AI OTM xulosasi: ${uniAI.targetStatus}. Tavsiya etilgan 5 OTM: ${top5Summary}`,
         date: new Date().toLocaleDateString("uz-UZ")
       });
 
       renderQuestionCards("abitQuestionsContainer", state.abitQuestions, state.abitAnswers, true, "abit");
       document.getElementById("abitFinalSubmitBar").classList.add("hidden");
+
+      const top5Html = uniAI.top5
+        .map((u, idx) => {
+          const badgeCls = u.canGrant
+            ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+            : u.canContract
+            ? "bg-amber-100 text-amber-950 border-amber-300"
+            : "bg-rose-100 text-rose-900 border-rose-300";
+          const statusLabel = u.canGrant
+            ? "Grant ehtimoli yuqori"
+            : u.canContract
+            ? "Kontrakt ehtimoli bor"
+            : `Yana ${(u.contract - total).toFixed(1)} ball kerak`;
+          return `
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <div class="text-xs sm:text-sm font-black text-slate-900">${idx + 1}. ${u.name}</div>
+                <div class="text-[11px] text-slate-600">Taxminiy chegara — Grant: <strong>${u.grant}</strong> | Kontrakt: <strong>${u.contract}</strong></div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${badgeCls}">${statusLabel}</span>
+            </div>
+          `;
+        })
+        .join("");
+
       const banner = document.getElementById("abitScoreBanner");
       banner.classList.remove("hidden");
       banner.innerHTML = `
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <div class="text-xs font-bold text-amber-800">Abituriyent yakuniy balli</div>
-            <div class="text-xl font-black text-slate-900">${total} / 189.0 ball (${correctCnt}/90 to'g'ri)</div>
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-amber-200">
+            <div>
+              <div class="text-xs font-bold text-amber-800">Abituriyent yakuniy balli</div>
+              <div class="text-xl sm:text-2xl font-black text-slate-900">${total} / 189.0 ball (${correctCnt}/90 to'g'ri)</div>
+            </div>
+            <span class="px-3.5 py-1.5 rounded-xl bg-amber-100 text-amber-950 text-xs sm:text-sm font-extrabold">
+              ${pct}% natija
+            </span>
           </div>
-          <span class="px-3 py-1 rounded-xl bg-amber-100 text-amber-950 text-xs font-extrabold">
-            ${pct}% natija
-          </span>
+
+          <div class="p-4 rounded-2xl border-2 ${uniAI.targetStatusClass} space-y-1.5">
+            <div class="text-xs font-extrabold uppercase tracking-wide">AI tahlil — Tanlangan OTM: ${uniAI.targetUniName}</div>
+            <div class="text-sm sm:text-base font-black">${uniAI.targetStatus}</div>
+            <p class="text-xs sm:text-sm leading-relaxed">${uniAI.targetDetail}</p>
+          </div>
+
+          <div class="space-y-2.5">
+            <h4 class="text-xs sm:text-sm font-black text-slate-900">
+              AI tavsiyasi: Olgan ballingiz (${total}) bo'yicha O'zbekistondagi 5 ta OTM imkoniyati
+            </h4>
+            <div class="space-y-2">${top5Html}</div>
+            <p class="text-[11px] text-slate-500">
+              Eslatma: O'tish ballari taxminiy yo'naltiruvchi ko'rsatkichlar bo'lib, rasmiy qabul kvotalari va yil bo'yicha o'zgarishi mumkin.
+            </p>
+          </div>
         </div>
       `;
+      banner.scrollIntoView({ behavior: "smooth", block: "center" });
       showToast(`Abituriyent natijasi: ${total} / 189.0 ball`);
     }
 
@@ -4989,7 +5243,7 @@ async def cb_abitur(callback: CallbackQuery) -> None:
         await callback.message.answer(
             "🎓 <b>Abituriyent Kartasi (189.0 ball · 90 savol)</b>\n"
             "• 3 ta majburiy fan: 30 savol (33.0 ball)\n"
-            "• 2 ta asosiy fan: 60 savol (93.0 + 63.0 = 156.0 ball)\n\n"
+            "• 2 ta Tanlov fan: 60 savol (93.0 + 63.0 = 156.0 ball)\n\n"
             f"Sinovni boshlash: {APP_URL}",
             parse_mode="HTML",
         )
