@@ -1,6 +1,10 @@
 import asyncio
+import html
+import json
 import logging
 import os
+from datetime import datetime
+from pathlib import Path
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
@@ -8,6 +12,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (
+    BufferedInputFile,
     CallbackQuery,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -19,9 +24,320 @@ logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 APP_URL = os.environ.get("APP_URL", "https://karmana-bot-3.onrender.com").strip()
+ADMIN_PIN = os.environ.get("ADMIN_PIN", "kA6fuKNEzP").strip()
+ADMIN_IDS_RAW = os.environ.get("ADMIN_IDS", "").strip()
+ADMIN_IDS: set[int] = {
+    int(x.strip()) for x in ADMIN_IDS_RAW.split(",") if x.strip().isdigit()
+}
 
-# Ro'yxatdan o'tgan foydalanuvchilar
+DATA_FILE = Path(os.environ.get("DATA_FILE", "karmana_data_store.json"))
+
+# Ma'lumotlarni xotirada va JSON faylda saqlash
 registered_users: dict[int, dict] = {}
+test_results: list[dict] = []
+authenticated_admins: set[int] = set(ADMIN_IDS)
+bot_instance: Bot | None = None
+
+
+def load_data_store() -> None:
+    global registered_users, test_results
+    if not DATA_FILE.exists():
+        return
+    try:
+        raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        users_raw = raw.get("registered_users", {})
+        registered_users = {int(k): v for k, v in users_raw.items() if str(k).isdigit()}
+        results_raw = raw.get("test_results", [])
+        if isinstance(results_raw, list):
+            test_results = results_raw
+        logging.info(
+            "Ma'lumotlar bazasi yuklandi: %d foydalanuvchi, %d test natijasi.",
+            len(registered_users),
+            len(test_results),
+        )
+    except Exception as exc:
+        logging.warning("Ma'lumotlar bazasini o'qishda xatolik: %s", exc)
+
+
+def save_data_store() -> None:
+    try:
+        payload = {
+            "registered_users": {str(k): v for k, v in registered_users.items()},
+            "test_results": test_results[:2000],
+        }
+        DATA_FILE.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception as exc:
+        logging.warning("Ma'lumotlar bazasini saqlashda xatolik: %s", exc)
+
+
+def build_leader_ai_summary_text(rec: dict) -> str:
+    """Maktab rahbari testi natijasidan AI tahlil xulosasini tayyorlaydi."""
+    ai = rec.get("aiAnalysis") or {}
+    if ai:
+        level = ai.get("levelTitle", "Aniqlanmagan")
+        overview = ai.get("aiOverview", "")
+        breakdown = ai.get("breakdown") or []
+        lines = [
+            f"🏫 <b>{html.escape(str(rec.get('schoolId', '')))}-maktab</b> | 👤 <b>{html.escape(str(rec.get('name', 'Rahbar')))}</b>",
+            f"Lavozim: {html.escape(str(rec.get('category', 'Maktab rahbari')))}",
+            f"📊 Ball: <b>{rec.get('score', 0)} / {rec.get('maxScore', 100)}</b> ({rec.get('correct', 0)}/{rec.get('totalQ', 40)} to'g'ri, {rec.get('pct', 0)}%)",
+            f"🏅 Daraja: <b>{html.escape(str(level))}</b>",
+        ]
+        if overview:
+            lines.append(f"\n🤖 <b>AI xulosasi:</b> {html.escape(str(overview))}")
+        if breakdown:
+            lines.append("\n📌 <b>Yo'nalishlar kesimida:</b>")
+            for b in breakdown:
+                lines.append(
+                    f"• {html.escape(str(b.get('label', '')))}: <b>{b.get('score', 0)}/{b.get('max', 25)} ({b.get('pct', 0)}%)</b>"
+                )
+        if ai.get("horizon30"):
+            lines.append(f"\n🗓 <b>1–30 kun:</b> {html.escape(str(ai.get('horizon30')))}")
+        if ai.get("horizon60"):
+            lines.append(f"🗓 <b>31–60 kun:</b> {html.escape(str(ai.get('horizon60')))}")
+        if ai.get("horizon90"):
+            lines.append(f"🗓 <b>61–90 kun:</b> {html.escape(str(ai.get('horizon90')))}")
+        return "\n".join(lines)
+
+    # Agar aiAnalysis obyekt kelmagan bo'lsa, mavjud maydonlardan tuzish
+    pct = int(rec.get("pct") or 0)
+    score = float(rec.get("score") or 0)
+    if score >= 85:
+        level = "Strategik transformatsion rahbar"
+        advice = "Tizimli tahlil va mentorlik tajribasini boshqa yo'nalishlarga yoyish tavsiya etiladi."
+    elif score >= 65:
+        level = "Barqaror operativ rahbar"
+        advice = "Tahliliy chuqurlik va jamoani faol jalb etishni kuchaytirish lozim."
+    elif score >= 45:
+        level = "Reaktiv / o'tish bosqichidagi rahbar"
+        advice = "Oldindan rejalashtirish, nazorat ro'yxatlari va metodik qo'llab-quvvatlashni kuchaytiring."
+    else:
+        level = "Shoshilinch metodik va boshqaruv ko'magiga muhtoj rahbar"
+        advice = "Tuman metodik xizmati ko'magida 30-60-90 kunlik ustuvor reja tuzish zarur."
+
+    return (
+        f"🏫 <b>{html.escape(str(rec.get('schoolId', '')))}-maktab</b> | 👤 <b>{html.escape(str(rec.get('name', 'Rahbar')))}</b>\n"
+        f"📊 Ball: <b>{score} / {rec.get('maxScore', 100)}</b> ({pct}%)\n"
+        f"🏅 Daraja: <b>{level}</b>\n"
+        f"⚠️ Bo'shliqlar: {html.escape(str(rec.get('gaps', '—')))}\n"
+        f"🤖 AI tavsiya: {advice}"
+    )
+
+
+def generate_admin_excel_html() -> bytes:
+    """Botdan ro'yxatdan o'tganlar, test natijalari va rahbarlar AI tahlilini .XLS formatda yaratadi."""
+    esc = lambda v: html.escape(str(v if v is not None else ""))
+
+    users_rows_list = list(registered_users.items())
+    results_rows_list = list(test_results)
+    leader_rows = [r for r in results_rows_list if r.get("role") == "Maktab rahbari"]
+
+    avg_pct = (
+        round(sum(float(r.get("pct") or 0) for r in results_rows_list) / len(results_rows_list))
+        if results_rows_list
+        else 0
+    )
+    leader_avg = (
+        f"{sum(float(r.get('score') or 0) for r in leader_rows) / len(leader_rows):.1f}"
+        if leader_rows
+        else "0.0"
+    )
+
+    users_table_html = (
+        "".join(
+            f"""
+            <tr>
+              <td>{idx}</td>
+              <td>{esc(uid)}</td>
+              <td>{esc(u.get('full_name', ''))}</td>
+              <td>{esc(u.get('school', ''))}-maktab</td>
+              <td>{esc(u.get('role', ''))}</td>
+              <td>{esc(u.get('username', '—'))}</td>
+              <td>{esc(u.get('registered_at', '—'))}</td>
+            </tr>"""
+            for idx, (uid, u) in enumerate(users_rows_list, start=1)
+        )
+        or '<tr><td colspan="7">Hozircha botdan ro\'yxatdan o\'tgan foydalanuvchilar yo\'q.</td></tr>'
+    )
+
+    all_results_html = (
+        "".join(
+            f"""
+            <tr>
+              <td>{idx}</td>
+              <td>{esc(r.get('date', ''))}</td>
+              <td>{esc(r.get('schoolId', ''))}-maktab</td>
+              <td>{esc(r.get('system', ''))}</td>
+              <td>{esc(r.get('role', ''))}</td>
+              <td>{esc(r.get('category', ''))}</td>
+              <td>{esc(r.get('name', ''))}</td>
+              <td>{esc(r.get('subject', ''))}</td>
+              <td>{esc(r.get('score', ''))}</td>
+              <td>{esc(r.get('maxScore', ''))}</td>
+              <td>{esc(r.get('correct', ''))} / {esc(r.get('totalQ', ''))}</td>
+              <td>{esc(r.get('pct', ''))}%</td>
+              <td>{esc(r.get('stage1', '—'))}</td>
+              <td>{esc(r.get('stage2', '—'))}</td>
+              <td>{esc(r.get('gaps', '—'))}</td>
+            </tr>"""
+            for idx, r in enumerate(results_rows_list, start=1)
+        )
+        or '<tr><td colspan="15">Hali test natijalari mavjud emas.</td></tr>'
+    )
+
+    leader_table_parts = []
+    for idx, r in enumerate(leader_rows, start=1):
+        ai = r.get("aiAnalysis") or {}
+        bd = {b.get("key"): b for b in (ai.get("breakdown") or [])}
+        m_txt = f"{bd['method']['score']}/{bd['method']['max']} ({bd['method']['pct']}%)" if "method" in bd else esc(r.get("stage1", "—"))
+        t_txt = f"{bd['teachers']['score']}/{bd['teachers']['max']} ({bd['teachers']['pct']}%)" if "teachers" in bd else "—"
+        s_txt = f"{bd['students']['score']}/{bd['students']['max']} ({bd['students']['pct']}%)" if "students" in bd else "—"
+        st_txt = f"{bd['staff']['score']}/{bd['staff']['max']} ({bd['staff']['pct']}%)" if "staff" in bd else "—"
+        plan_txt = " | ".join(
+            x
+            for x in [
+                f"30 kun: {ai.get('horizon30')}" if ai.get("horizon30") else "",
+                f"60 kun: {ai.get('horizon60')}" if ai.get("horizon60") else "",
+                f"90 kun: {ai.get('horizon90')}" if ai.get("horizon90") else "",
+            ]
+            if x
+        ) or "—"
+        leader_table_parts.append(
+            f"""
+            <tr>
+              <td>{idx}</td>
+              <td>{esc(r.get('date', ''))}</td>
+              <td>{esc(r.get('schoolId', ''))}-maktab</td>
+              <td>{esc(r.get('name', ''))}</td>
+              <td>{esc(r.get('category', ''))}</td>
+              <td>{esc(r.get('score', ''))} / {esc(r.get('maxScore', 100))}</td>
+              <td>{esc(r.get('correct', ''))} / {esc(r.get('totalQ', 40))} ({esc(r.get('pct', ''))}%)</td>
+              <td>{esc(ai.get('levelTitle', 'Tahlil qilingan'))}</td>
+              <td>{m_txt}</td>
+              <td>{t_txt}</td>
+              <td>{s_txt}</td>
+              <td>{st_txt}</td>
+              <td>{esc(ai.get('aiOverview', r.get('gaps', '—')))}</td>
+              <td>{esc(plan_txt)}</td>
+            </tr>"""
+        )
+
+    leader_table_html = (
+        "".join(leader_table_parts)
+        or '<tr><td colspan="14">Maktab rahbarlari tomonidan hali test topshirilmagan.</td></tr>'
+    )
+
+    doc = f"""<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:x="urn:schemas-microsoft-com:office:excel"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body {{ font-family: Arial, sans-serif; font-size: 11pt; }}
+    h2 {{ color: #1e3a8a; }}
+    h3 {{ color: #312e81; margin-top: 20px; }}
+    table {{ border-collapse: collapse; width: 100%; margin-top: 8px; }}
+    th {{ background: #dbeafe; color: #0f172a; font-weight: bold; border: 1px solid #94a3b8; padding: 6px; text-align: left; }}
+    td {{ border: 1px solid #cbd5e1; padding: 5px; vertical-align: top; }}
+    .summary-box td {{ background: #f8fafc; font-weight: bold; }}
+  </style>
+</head>
+<body>
+  <h2>Karmana Tumani Ta'lim Sifati Platformasi — Admin Excel Hisoboti</h2>
+  <p>Yaratilgan vaqt: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
+
+  <table class="summary-box">
+    <tr>
+      <td>Botdan ro'yxatdan o'tganlar:</td>
+      <td>{len(users_rows_list)} nafar</td>
+      <td>Jami test natijalari:</td>
+      <td>{len(results_rows_list)} ta (O'rtacha: {avg_pct}%)</td>
+      <td>Maktab rahbarlari testlari:</td>
+      <td>{len(leader_rows)} ta (O'rtacha: {leader_avg} / 100.0)</td>
+    </tr>
+  </table>
+
+  <h3>1. Botdan ro'yxatdan o'tgan foydalanuvchilar</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Telegram ID</th>
+        <th>F.I.Sh</th>
+        <th>Maktab</th>
+        <th>Rol</th>
+        <th>Username</th>
+        <th>Ro'yxatdan o'tgan vaqt</th>
+      </tr>
+    </thead>
+    <tbody>{users_table_html}</tbody>
+  </table>
+
+  <h3>2. Barcha foydalanuvchilar test natijalari</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Sana</th>
+        <th>Maktab</th>
+        <th>Baholash tizimi</th>
+        <th>Rol</th>
+        <th>Sinf / Toifa</th>
+        <th>F.I.Sh</th>
+        <th>Fan / Yo'nalish</th>
+        <th>Ball</th>
+        <th>Maks. ball</th>
+        <th>To'g'ri javob</th>
+        <th>Foiz</th>
+        <th>1-bosqich</th>
+        <th>2-bosqich</th>
+        <th>Aniqlangan bo'shliqlar</th>
+      </tr>
+    </thead>
+    <tbody>{all_results_html}</tbody>
+  </table>
+
+  <h3>3. Maktab rahbarlari testlari va AI tahlili (40 savol × 2.5 = 100.0 ball)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Sana</th>
+        <th>Maktab</th>
+        <th>Rahbar F.I.Sh</th>
+        <th>Lavozim</th>
+        <th>Yakuniy ball</th>
+        <th>To'g'ri javoblar</th>
+        <th>Rahbarlik darajasi (AI)</th>
+        <th>Metodika (25)</th>
+        <th>O'qituvchilar (25)</th>
+        <th>O'quvchilar (25)</th>
+        <th>Xodimlar (25)</th>
+        <th>AI tahlil xulosasi</th>
+        <th>30-60-90 kunlik reja</th>
+      </tr>
+    </thead>
+    <tbody>{leader_table_html}</tbody>
+  </table>
+</body>
+</html>"""
+    return ("\uFEFF" + doc).encode("utf-8")
+
+
+async def notify_admins_about_leader_result(rec: dict) -> None:
+    if bot_instance is None or not authenticated_admins:
+        return
+    text = (
+        "🧑‍💼 <b>Yangi maktab rahbari testi AI tahlili</b>\n\n"
+        + build_leader_ai_summary_text(rec)
+    )
+    for admin_id in list(authenticated_admins):
+        try:
+            await bot_instance.send_message(admin_id, text, parse_mode="HTML")
+        except Exception as exc:
+            logging.warning("Adminga (%s) xabar yuborib bo'lmadi: %s", admin_id, exc)
 
 
 class RegState(StatesGroup):
@@ -381,13 +697,20 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             <span id="diagProgressBadge" class="px-3.5 py-2 rounded-2xl bg-slate-100 text-slate-800 text-xs font-extrabold">
               Belgilandi: 0 / 30
             </span>
-            <button type="button" id="diagSubmitPanel" onclick="finishDiagnosticTest()" class="min-h-[44px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow cursor-pointer">
-              Testni yakunlash
-            </button>
           </div>
         </div>
 
         <div id="diagQuestionsContainer" class="space-y-4"></div>
+
+        <!-- FAQAT BARCHA SAVOLLAR BAJARILGACH CHIQADIGAN YAKUNLASH PANELI -->
+        <div id="diagFinalSubmitBar" class="hidden bg-emerald-50 border-2 border-emerald-400 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-md">
+          <div class="text-xs sm:text-sm font-extrabold text-emerald-950">
+            Barcha savollarga javob berildi! Testni yakunlab natijangizni ko'rishingiz mumkin.
+          </div>
+          <button type="button" onclick="finishDiagnosticTest()" class="min-h-[48px] px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow cursor-pointer">
+            Testni yakunlash
+          </button>
+        </div>
       </div>
 
       <!-- 4-QADAM: NATIJA VA TAHLIL -->
@@ -655,17 +978,24 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           </div>
           <div class="flex items-center gap-3">
             <span id="abitAnsweredCount" class="px-4 py-2 rounded-2xl bg-amber-400/20 border border-amber-300/40 text-xs sm:text-sm font-extrabold">0 / 90</span>
-            <button
-              type="button"
-              onclick="submitAbituriyentExam()"
-              class="min-h-[46px] px-5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow cursor-pointer">
-              Yakunlash
-            </button>
           </div>
         </div>
 
         <div id="abitScoreBanner" class="hidden bg-white rounded-3xl p-5 sm:p-6 border-2 border-amber-500 shadow-sm"></div>
         <div id="abitQuestionsContainer" class="space-y-4"></div>
+
+        <!-- FAQAT 90 TA SAVOL TO'LIQ BAJARILGACH CHIQADIGAN YAKUNLASH PANELI -->
+        <div id="abitFinalSubmitBar" class="hidden bg-amber-50 border-2 border-amber-400 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-md">
+          <div class="text-xs sm:text-sm font-extrabold text-amber-950">
+            Barcha 90 savolga javob berildi! Abituriyent sinovini yakunlashingiz mumkin.
+          </div>
+          <button
+            type="button"
+            onclick="submitAbituriyentExam()"
+            class="min-h-[48px] px-6 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow cursor-pointer">
+            Yakunlash
+          </button>
+        </div>
       </div>
     </section>
 
@@ -753,14 +1083,24 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             <h3 id="contestExamTitle" class="text-base sm:text-lg font-extrabold text-purple-950">1-jamoa · Ingliz tili testi</h3>
             <p class="text-xs sm:text-sm text-slate-500">30 savol · Jami 50.0 ball</p>
           </div>
+          <span id="contestAnsweredCount" class="px-4 py-2 rounded-2xl bg-purple-100 text-purple-950 text-xs sm:text-sm font-extrabold">
+            Belgilandi: 0 / 30
+          </span>
+        </div>
+        <div id="contestQuestionsContainer" class="space-y-4"></div>
+
+        <!-- FAQAT 30 TA SAVOL TO'LIQ BAJARILGACH CHIQADIGAN YAKUNLASH PANELI -->
+        <div id="contestFinalSubmitBar" class="hidden bg-purple-50 border-2 border-purple-400 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-md">
+          <div class="text-xs sm:text-sm font-extrabold text-purple-950">
+            Barcha 30 savolga javob berildi! Jamoa testini yakunlashingiz mumkin.
+          </div>
           <button
             type="button"
             onclick="submitContestEnglishExam()"
-            class="min-h-[46px] px-5 py-2.5 rounded-2xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold cursor-pointer">
+            class="min-h-[48px] px-6 py-3 rounded-2xl bg-purple-700 hover:bg-purple-800 text-white text-xs sm:text-sm font-extrabold shadow cursor-pointer">
             Testni yakunlash
           </button>
         </div>
-        <div id="contestQuestionsContainer" class="space-y-4"></div>
       </div>
 
       <div class="bg-white rounded-3xl p-6 sm:p-8 border-2 border-purple-300 shadow-md space-y-5">
@@ -838,13 +1178,14 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
       <div id="adminExportBox" class="hidden space-y-3">
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-          <div>Saqlangan natijalar: <strong id="adminTotalResults">0</strong> ta</div>
-          <div>Maktab rahbarlari testlari: <strong id="adminLeadersCount">0</strong> ta</div>
+          <div>Botdan ro'yxatdan o'tganlar: <strong id="adminBotUsersCount">0</strong> ta</div>
+          <div>Saqlangan test natijalari (server): <strong id="adminTotalResults">0</strong> ta</div>
+          <div>Maktab rahbarlari testlari (AI tahlil): <strong id="adminLeadersCount">0</strong> ta</div>
           <div>Takrorlanmas savollar bazasida: <strong id="adminSeenQuestionsCount">0</strong> ta imzo</div>
         </div>
 
         <p class="text-[11px] text-slate-600 leading-snug">
-          <strong>.XLS</strong> hisobot ichida: foydalanuvchilar natijalari va test tahlili, har bir foydalanuvchi bajargan testlari, maktab rahbarlari testlari tahlili, aniqlangan bo‘shliqlar va ularni to‘ldirish tavsiyalari jamlangan.
+          <strong>.XLS</strong> hisobot serverdan yuklab olinadi: botdan ro‘yxatdan o‘tgan foydalanuvchilar, barcha test natijalari va maktab rahbarlari testlarining AI tahlili jamlangan.
         </p>
 
         <div class="grid grid-cols-2 gap-2">
@@ -2866,7 +3207,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       document.getElementById("diagSchoolTag").textContent = `${state.schoolId}-maktab`;
       document.getElementById("diagTitleHeading").textContent =
         `${totalQ} savollik test sinovi (Maksimal: ${maxPts} ball)`;
-      document.getElementById("diagSubmitPanel").classList.remove("hidden");
+      document.getElementById("diagFinalSubmitBar").classList.add("hidden");
 
       renderQuestionCards("diagQuestionsContainer", state.diagQuestions, state.diagAnswers, false, "diag");
       updateDiagCounter();
@@ -2887,12 +3228,6 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     function renderQuestionCards(containerId, list, answersMap, submitted, scope) {
       const container = document.getElementById(containerId);
       const letters = ["A", "B", "C", "D"];
-      const finishHandler =
-        scope === "diag"
-          ? "finishDiagnosticTest()"
-          : scope === "abit"
-          ? "submitAbituriyentExam()"
-          : "submitContestEnglishExam()";
 
       container.innerHTML = list
         .map((q, idx) => {
@@ -2982,16 +3317,6 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
                     Keyingi savol →
                   </button>
                 </div>
-                ${
-                  !submitted
-                    ? `<button
-                        type="button"
-                        onclick="${finishHandler}"
-                        class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer">
-                        Yakunlash
-                      </button>`
-                    : ""
-                }
               </div>
             </article>
           `;
@@ -3007,17 +3332,46 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       } else if (scope === "abit") {
         state.abitAnswers[qIdx] = optIdx;
         renderQuestionCards("abitQuestionsContainer", state.abitQuestions, state.abitAnswers, false, "abit");
-        document.getElementById("abitAnsweredCount").textContent = `${Object.keys(state.abitAnswers).length} / 90`;
+        updateAbitCounter();
       } else if (scope === "contest") {
         state.contestAnswers[qIdx] = optIdx;
         renderQuestionCards("contestQuestionsContainer", state.contestQuestions, state.contestAnswers, false, "contest");
+        updateContestCounter();
       }
     }
 
     function updateDiagCounter() {
       const totalQ = state.diagQuestions.length || 30;
-      document.getElementById("diagProgressBadge").textContent =
-        `Belgilandi: ${Object.keys(state.diagAnswers).length} / ${totalQ}`;
+      const answered = Object.keys(state.diagAnswers).length;
+      document.getElementById("diagProgressBadge").textContent = `Belgilandi: ${answered} / ${totalQ}`;
+      const bar = document.getElementById("diagFinalSubmitBar");
+      if (bar) {
+        const ready = totalQ > 0 && answered >= totalQ && !state.diagSubmitted;
+        bar.classList.toggle("hidden", !ready);
+      }
+    }
+
+    function updateAbitCounter() {
+      const totalQ = state.abitQuestions.length || 90;
+      const answered = Object.keys(state.abitAnswers).length;
+      document.getElementById("abitAnsweredCount").textContent = `${answered} / ${totalQ}`;
+      const bar = document.getElementById("abitFinalSubmitBar");
+      if (bar) {
+        const ready = totalQ > 0 && answered >= totalQ && !state.abitSubmitted;
+        bar.classList.toggle("hidden", !ready);
+      }
+    }
+
+    function updateContestCounter() {
+      const totalQ = state.contestQuestions.length || 30;
+      const answered = Object.keys(state.contestAnswers).length;
+      const badge = document.getElementById("contestAnsweredCount");
+      if (badge) badge.textContent = `Belgilandi: ${answered} / ${totalQ}`;
+      const bar = document.getElementById("contestFinalSubmitBar");
+      if (bar) {
+        const ready = totalQ > 0 && answered >= totalQ && !state.contestSubmitted;
+        bar.classList.toggle("hidden", !ready);
+      }
     }
 
     function finishDiagnosticTest() {
@@ -3025,6 +3379,11 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       const isTeacher = isTeacherRole(state.role);
       const isStaff = isStaffOrLeaderRole(state.role);
       const totalQ = state.diagQuestions.length;
+
+      if (Object.keys(state.diagAnswers).length < totalQ) {
+        showToast(`Iltimos, avval barcha ${totalQ} ta savolga javob bering!`);
+        return;
+      }
 
       if (isLeader) {
         const analysis = analyzePrincipalLeadershipScore(state.diagQuestions, state.diagAnswers);
@@ -3038,7 +3397,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         updateZuhraHeader();
 
         renderQuestionCards("diagQuestionsContainer", state.diagQuestions, state.diagAnswers, true, "diag");
-        document.getElementById("diagSubmitPanel").classList.add("hidden");
+        document.getElementById("diagFinalSubmitBar").classList.add("hidden");
 
         appendResultRecord({
           schoolId: state.schoolId,
@@ -3055,6 +3414,14 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           stage1: `${analysis.breakdown[0].score}/${analysis.breakdown[0].max} (Metodika)`,
           stage2: `${analysis.breakdown[1].score + analysis.breakdown[2].score + analysis.breakdown[3].score}/75 (Jamoa & Muhit)`,
           gaps: analysis.gapsText,
+          aiAnalysis: {
+            levelTitle: analysis.levelTitle,
+            aiOverview: analysis.aiOverview,
+            breakdown: analysis.breakdown,
+            horizon30: analysis.horizon30,
+            horizon60: analysis.horizon60,
+            horizon90: analysis.horizon90
+          },
           date: new Date().toLocaleDateString("uz-UZ")
         });
 
@@ -3174,7 +3541,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       updateZuhraHeader();
 
       renderQuestionCards("diagQuestionsContainer", state.diagQuestions, state.diagAnswers, true, "diag");
-      document.getElementById("diagSubmitPanel").classList.add("hidden");
+      document.getElementById("diagFinalSubmitBar").classList.add("hidden");
 
       const pct = computeSafePercent(correct, totalQ);
       const weakAreas = [];
@@ -3642,15 +4009,22 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
       document.getElementById("abitSelectionStatus").textContent = `Tasdiqlandi: ${m1} (3.1) + ${m2} (2.1)`;
       document.getElementById("abitComboSubtitle").textContent = `Majburiy (30) + ${m1} (30) + ${m2} (30)`;
-      document.getElementById("abitAnsweredCount").textContent = `0 / 90`;
       document.getElementById("abitScoreBanner").classList.add("hidden");
+      document.getElementById("abitFinalSubmitBar").classList.add("hidden");
       document.getElementById("abitTestWorkspace").classList.remove("hidden");
 
       renderQuestionCards("abitQuestionsContainer", full90, {}, false, "abit");
+      updateAbitCounter();
       showToast("90 savollik Abituriyent bloki tayyorlandi!");
     }
 
     function submitAbituriyentExam() {
+      const totalQ = state.abitQuestions.length || 90;
+      if (Object.keys(state.abitAnswers).length < totalQ) {
+        showToast(`Iltimos, avval barcha ${totalQ} ta savolga javob bering!`);
+        return;
+      }
+
       let total = 0;
       let correctCnt = 0;
       state.abitQuestions.forEach((q, idx) => {
@@ -3688,6 +4062,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       });
 
       renderQuestionCards("abitQuestionsContainer", state.abitQuestions, state.abitAnswers, true, "abit");
+      document.getElementById("abitFinalSubmitBar").classList.add("hidden");
       const banner = document.getElementById("abitScoreBanner");
       banner.classList.remove("hidden");
       banner.innerHTML = `
@@ -3803,21 +4178,52 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       state.contestSubmitted = false;
 
       document.getElementById("contestExamTitle").textContent = `${teamNo}-jamoa · 30 savollik Ingliz tili testi (50.0 ball)`;
+      document.getElementById("contestFinalSubmitBar").classList.add("hidden");
       document.getElementById("contestExamPanel").classList.remove("hidden");
       renderQuestionCards("contestQuestionsContainer", state.contestQuestions, {}, false, "contest");
+      updateContestCounter();
     }
 
     function submitContestEnglishExam() {
+      const totalQ = state.contestQuestions.length || 30;
+      if (Object.keys(state.contestAnswers).length < totalQ) {
+        showToast(`Iltimos, avval barcha ${totalQ} ta savolga javob bering!`);
+        return;
+      }
+
       const teamNo = Number(document.getElementById("contestActiveTeamSelect").value);
       let rawScore = 0;
+      let correctCnt = 0;
       state.contestQuestions.forEach((q, idx) => {
-        if (state.contestAnswers[idx] === q.correctIndex) rawScore += q.points;
+        if (state.contestAnswers[idx] === q.correctIndex) {
+          rawScore += q.points;
+          correctCnt++;
+        }
       });
       const capped = Math.min(50.0, +rawScore.toFixed(1));
       state.teamScores[teamNo] = capped;
       state.contestSubmitted = true;
 
+      appendResultRecord({
+        schoolId: state.schoolId,
+        system: getSchoolSystemLabel(state.schoolId),
+        role: `Xorijiy til (${teamNo}-jamoa)`,
+        category: "Jamoaviy tanlov",
+        name: `${teamNo}-jamoa (${state.schoolId}-maktab)`,
+        subject: "Ingliz tili (Xorijiy til tanlovi)",
+        score: capped,
+        maxScore: 50,
+        correct: correctCnt,
+        totalQ: totalQ,
+        pct: computeSafePercent(capped, 50),
+        stage1: `${correctCnt}/${totalQ}`,
+        stage2: "—",
+        gaps: capped < 30 ? "Grammatika va lug'at boyligini oshirish zarur" : "Yaxshi jamoaviy natija",
+        date: new Date().toLocaleDateString("uz-UZ")
+      });
+
       renderQuestionCards("contestQuestionsContainer", state.contestQuestions, state.contestAnswers, true, "contest");
+      document.getElementById("contestFinalSubmitBar").classList.add("hidden");
       savePlatformState();
       refreshContestTotalsUI();
       showToast(`${teamNo}-jamoa test natijasi: ${capped} / 50.0 ball`);
@@ -4197,6 +4603,13 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       const list = getStoredResults();
       list.unshift(rec);
       localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(list.slice(0, 300)));
+
+      // Natijani serverga (bot bazasiga) yuborish
+      fetch("/api/results", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(rec)
+      }).catch(() => {});
     }
 
     function openAdminModal() {
@@ -4215,15 +4628,30 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       document.getElementById("adminModalOverlay").classList.add("hidden");
     }
 
-    function unlockAdminPanel() {
+    async function unlockAdminPanel() {
       const pin = document.getElementById("adminPinField").value.trim();
       if (pin !== ADMIN_PIN) {
         showToast("PIN kod noto'g'ri!");
         return;
       }
+
       const list = getStoredResults();
-      const leaderCount = list.filter(r => r.role === "Maktab rahbari").length;
-      document.getElementById("adminTotalResults").textContent = list.length;
+      let botUsersCount = 0;
+      let serverResultsCount = list.length;
+      let leaderCount = list.filter(r => r.role === "Maktab rahbari").length;
+
+      try {
+        const res = await fetch(`/api/admin/stats?pin=${encodeURIComponent(pin)}`);
+        if (res.ok) {
+          const data = await res.json();
+          botUsersCount = data.bot_users_count || 0;
+          serverResultsCount = data.results_count || 0;
+          leaderCount = data.leader_results_count || 0;
+        }
+      } catch (err) {}
+
+      document.getElementById("adminBotUsersCount").textContent = botUsersCount;
+      document.getElementById("adminTotalResults").textContent = serverResultsCount;
       document.getElementById("adminLeadersCount").textContent = leaderCount;
       document.getElementById("adminSeenQuestionsCount").textContent = getSeenSignaturesSet().size;
       document.getElementById("adminAuthBox").classList.add("hidden");
@@ -4237,222 +4665,15 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
     }
 
     function downloadResultsFile(ext) {
-      const rows = getStoredResults();
-      if (!rows.length) {
-        showToast("Eksport qilish uchun hali saqlangan test natijalari yo'q!");
+      const pin = document.getElementById("adminPinField").value.trim() || ADMIN_PIN;
+      if (ext === "xls") {
+        window.location.href = `/api/admin/export?pin=${encodeURIComponent(pin)}&type=xls`;
+        showToast(".XLS tahlil hisoboti serverdan yuklab olinmoqda...");
         return;
       }
 
-      if (ext === "csv") {
-        const headers = [
-          "Sana", "Maktab", "Baholash tizimi", "Rol", "Sinf / Toifa", "F.I.Sh",
-          "Fan / Yo'nalish", "Ball", "Maksimal ball", "To'g'ri javoblar", "Jami savol",
-          "Foiz (%)", "1-bosqich", "2-bosqich", "Aniqlangan bo'shliqlar"
-        ];
-        const csvLines = [
-          headers.join(";"),
-          ...rows.map(r =>
-            [
-              r.date,
-              `${r.schoolId}-maktab`,
-              r.system,
-              r.role,
-              r.category,
-              r.name,
-              r.subject,
-              r.score,
-              r.maxScore,
-              r.correct,
-              r.totalQ,
-              r.pct,
-              r.stage1,
-              r.stage2,
-              r.gaps || ""
-            ]
-              .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`)
-              .join(";")
-          )
-        ];
-        const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `karmana_platforma_natijalar_${new Date().toISOString().slice(0, 10)}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-        showToast(".CSV fayl yuklab olindi!");
-        return;
-      }
-
-      const leaderRows = rows.filter(r => r.role === "Maktab rahbari");
-      const avgPct = Math.round(rows.reduce((acc, r) => acc + Number(r.pct || 0), 0) / rows.length);
-      const leaderAvgScore = leaderRows.length
-        ? (leaderRows.reduce((acc, r) => acc + Number(r.score || 0), 0) / leaderRows.length).toFixed(1)
-        : "0.0";
-
-      const escapeHtml = val =>
-        String(val ?? "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;");
-
-      const allTableRowsHtml = rows
-        .map(
-          (r, i) => `
-          <tr>
-            <td>${i + 1}</td>
-            <td>${escapeHtml(r.date)}</td>
-            <td>${escapeHtml(r.schoolId)}-maktab</td>
-            <td>${escapeHtml(r.system)}</td>
-            <td>${escapeHtml(r.role)}</td>
-            <td>${escapeHtml(r.category)}</td>
-            <td>${escapeHtml(r.name)}</td>
-            <td>${escapeHtml(r.subject)}</td>
-            <td>${escapeHtml(r.score)}</td>
-            <td>${escapeHtml(r.maxScore)}</td>
-            <td>${escapeHtml(r.correct)} / ${escapeHtml(r.totalQ)}</td>
-            <td>${escapeHtml(r.pct)}%</td>
-            <td>${escapeHtml(r.stage1)}</td>
-            <td>${escapeHtml(r.stage2)}</td>
-            <td>${escapeHtml(r.gaps || "—")}</td>
-          </tr>
-        `
-        )
-        .join("");
-
-      const leaderTableRowsHtml = leaderRows.length
-        ? leaderRows
-            .map(
-              (r, i) => `
-            <tr>
-              <td>${i + 1}</td>
-              <td>${escapeHtml(r.date)}</td>
-              <td>${escapeHtml(r.schoolId)}-maktab</td>
-              <td>${escapeHtml(r.name)}</td>
-              <td>${escapeHtml(r.category)}</td>
-              <td>${escapeHtml(r.score)} / 100.0</td>
-              <td>${escapeHtml(r.correct)} / ${escapeHtml(r.totalQ)} (${escapeHtml(r.pct)}%)</td>
-              <td>${escapeHtml(r.stage1)}</td>
-              <td>${escapeHtml(r.stage2)}</td>
-              <td>${escapeHtml(r.gaps || "—")}</td>
-            </tr>
-          `
-            )
-            .join("")
-        : `<tr><td colspan="10">Maktab rahbarlari tomonidan hali test topshirilmagan.</td></tr>`;
-
-      const xlsHtml = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office"
-              xmlns:x="urn:schemas-microsoft-com:office:excel"
-              xmlns="http://www.w3.org/TR/REC-html40">
-        <head>
-          <meta charset="UTF-8" />
-          <style>
-            body { font-family: Arial, sans-serif; font-size: 11pt; }
-            h2 { color: #1e3a8a; }
-            h3 { color: #312e81; margin-top: 20px; }
-            table { border-collapse: collapse; width: 100%; margin-top: 8px; }
-            th { background: #dbeafe; color: #0f172a; font-weight: bold; border: 1px solid #94a3b8; padding: 6px; text-align: left; }
-            td { border: 1px solid #cbd5e1; padding: 5px; vertical-align: top; }
-            .summary-box td { background: #f8fafc; font-weight: bold; }
-          </style>
-        </head>
-        <body>
-          <h2>Karmana Tumani Ta'lim Sifati Platformasi — Foydalanuvchilar, Testlar va Rahbarlik Tahlili</h2>
-
-          <table class="summary-box">
-            <tr>
-              <td>Jami bajarilgan testlar soni:</td>
-              <td>${rows.length} ta</td>
-              <td>Umumiy o'rtacha o'zlashtirish:</td>
-              <td>${avgPct}%</td>
-              <td>Maktab rahbarlari testlari:</td>
-              <td>${leaderRows.length} ta (O'rtacha: ${leaderAvgScore} / 100.0)</td>
-            </tr>
-          </table>
-
-          <h3>1. Barcha foydalanuvchilar natijalari va test tahlili</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Sana</th>
-                <th>Maktab</th>
-                <th>Baholash tizimi</th>
-                <th>Rol</th>
-                <th>Sinf / Toifa</th>
-                <th>F.I.Sh</th>
-                <th>Fan / Yo'nalish</th>
-                <th>Ball</th>
-                <th>Maks. ball</th>
-                <th>To'g'ri javob</th>
-                <th>Foiz</th>
-                <th>1-bosqich</th>
-                <th>2-bosqich</th>
-                <th>Aniqlangan bo'shliqlar</th>
-              </tr>
-            </thead>
-            <tbody>${allTableRowsHtml}</tbody>
-          </table>
-
-          <h3>2. Maktab rahbarlari testlari tahlili (40 savol × 2.5 ball = 100.0 ball)</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Sana</th>
-                <th>Maktab</th>
-                <th>Rahbar F.I.Sh</th>
-                <th>Lavozim</th>
-                <th>Yakuniy ball</th>
-                <th>To'g'ri javoblar</th>
-                <th>Metodika (max 25)</th>
-                <th>Jamoa & Muhit (max 75)</th>
-                <th>Rivojlantirish yo'nalishlari</th>
-              </tr>
-            </thead>
-            <tbody>${leaderTableRowsHtml}</tbody>
-          </table>
-
-          <h3>3. Aniqlangan bo'shliqlar va ularni to'ldirish bo'yicha tavsiyalar</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>Yo'nalish</th>
-                <th>Kuzatiladigan bo'shliqlar</th>
-                <th>To'ldirish bo'yicha metodik va boshqaruv tavsiyalari</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>O'quvchilar (BBA/DTM)</strong></td>
-                <td>Murakkab masalalar, grafik/diagramma tahlili va mavzuviy bog'lanishlar</td>
-                <td>Har bir xato savol bo'yicha formula/qoida tahlilini yuritish, 30 savollik blok testlarni muntazam ishlash va mavzuni amaliy misollar bilan mustahkamlash.</td>
-              </tr>
-              <tr>
-                <td><strong>O'qituvchilar (Attestatsiya)</strong></td>
-                <td>2-bosqich pedagogik mahorat, psixologik tayyorgarlik va differensial baholash</td>
-                <td>Darsda tabaqalashtirilgan topshiriqlar qo'llash, o'quvchilarning psixologik holatini hisobga olish va formativ qayta aloqani muntazam berish.</td>
-              </tr>
-              <tr>
-                <td><strong>Maktab rahbarlari (Boshqaruv)</strong></td>
-                <td>Metodik ish, o'qituvchilar, o'quvchilar va ishchi-xodimlar bilan ishlash muvozanati</td>
-                <td>Diagnostik tahlil asosida manzilli metodik yordam tashkil etish, nizolarni konstruktiv hal qilish, kundalik xavfsizlik/xo'jalik nazoratini yuritish va 30-60-90 kunlik rejalarni kuzatish.</td>
-              </tr>
-            </tbody>
-          </table>
-        </body>
-        </html>
-      `;
-
-      const blob = new Blob(["\uFEFF" + xlsHtml], { type: "application/vnd.ms-excel;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `karmana_tahlil_hisoboti_${new Date().toISOString().slice(0, 10)}.xls`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast(".XLS tahlil hisoboti yuklab olindi!");
+      window.location.href = `/api/admin/export?pin=${encodeURIComponent(pin)}&type=csv`;
+      showToast(".CSV fayl serverdan yuklab olinmoqda...");
     }
 
     document.addEventListener("DOMContentLoaded", () => {
@@ -4473,6 +4694,10 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
 
 router = Router()
+
+
+def is_admin_user(user_id: int) -> bool:
+    return user_id in authenticated_admins or user_id in ADMIN_IDS
 
 
 def main_menu_keyboard() -> InlineKeyboardMarkup:
@@ -4507,6 +4732,31 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
+def admin_menu_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="📥 Excel hisobotni yuklab olish (.xls)",
+                    callback_data="admin_export_xls",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="🤖 Rahbarlar AI tahlili",
+                    callback_data="admin_leaders_ai",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="📊 Umumiy statistika",
+                    callback_data="admin_stats",
+                )
+            ],
+        ]
+    )
+
+
 def role_select_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -4535,8 +4785,8 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         await state.clear()
         u = registered_users[user_id]
         await message.answer(
-            f"Xush kelibsiz, <b>{u['full_name']}</b>!\n"
-            f"🏫 Maktab: <b>{u['school']}-maktab</b> | 👤 Rol: <b>{u['role']}</b>\n\n"
+            f"Xush kelibsiz, <b>{html.escape(u['full_name'])}</b>!\n"
+            f"🏫 Maktab: <b>{u['school']}-maktab</b> | 👤 Rol: <b>{html.escape(u['role'])}</b>\n\n"
             "Quyidagi bo'limlardan birini tanlang:",
             reply_markup=main_menu_keyboard(),
             parse_mode="HTML",
@@ -4544,6 +4794,95 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         return
 
     await prompt_registration(message, state)
+
+
+@router.message(Command("admin"))
+async def cmd_admin(message: Message) -> None:
+    user_id = message.from_user.id
+    parts = (message.text or "").strip().split(maxsplit=1)
+    if len(parts) == 2 and parts[1].strip() == ADMIN_PIN:
+        authenticated_admins.add(user_id)
+
+    if not is_admin_user(user_id):
+        await message.answer(
+            "🔐 Admin paneliga kirish uchun PIN kod bilan yozing:\n"
+            "<code>/admin PIN_KOD</code>",
+            parse_mode="HTML",
+        )
+        return
+
+    leader_count = sum(1 for r in test_results if r.get("role") == "Maktab rahbari")
+    await message.answer(
+        "🛠 <b>Admin boshqaruv paneli</b>\n\n"
+        f"👥 Botdan ro'yxatdan o'tganlar: <b>{len(registered_users)}</b> nafar\n"
+        f"📝 Jami test natijalari: <b>{len(test_results)}</b> ta\n"
+        f"🧑‍💼 Maktab rahbarlari testlari (AI tahlil): <b>{leader_count}</b> ta\n\n"
+        "Kerakli bo'limni tanlang:",
+        reply_markup=admin_menu_keyboard(),
+        parse_mode="HTML",
+    )
+
+
+@router.callback_query(F.data == "admin_stats")
+async def cb_admin_stats(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
+        await callback.answer("Ruxsat yo'q!", show_alert=True)
+        return
+    leader_count = sum(1 for r in test_results if r.get("role") == "Maktab rahbari")
+    if callback.message:
+        await callback.message.answer(
+            "📊 <b>Platforma statistikasi</b>\n"
+            f"• Botdan ro'yxatdan o'tganlar: <b>{len(registered_users)}</b> nafar\n"
+            f"• Jami bajarilgan testlar: <b>{len(test_results)}</b> ta\n"
+            f"• Maktab rahbarlari testlari: <b>{leader_count}</b> ta",
+            parse_mode="HTML",
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "admin_export_xls")
+async def cb_admin_export_xls(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
+        await callback.answer("Ruxsat yo'q!", show_alert=True)
+        return
+    xls_bytes = generate_admin_excel_html()
+    filename = f"karmana_admin_hisobot_{datetime.now().strftime('%Y-%m-%d_%H-%M')}.xls"
+    if callback.message:
+        await callback.message.answer_document(
+            document=BufferedInputFile(xls_bytes, filename=filename),
+            caption=(
+                "📥 <b>Excel hisobot tayyor!</b>\n"
+                f"👥 Foydalanuvchilar: {len(registered_users)} | 📝 Test natijalari: {len(test_results)}"
+            ),
+            parse_mode="HTML",
+        )
+    await callback.answer("Excel fayl yuborildi!")
+
+
+@router.callback_query(F.data == "admin_leaders_ai")
+async def cb_admin_leaders_ai(callback: CallbackQuery) -> None:
+    if not is_admin_user(callback.from_user.id):
+        await callback.answer("Ruxsat yo'q!", show_alert=True)
+        return
+    leader_rows = [r for r in test_results if r.get("role") == "Maktab rahbari"]
+    if not leader_rows:
+        if callback.message:
+            await callback.message.answer("Hozircha maktab rahbarlari tomonidan test topshirilmagan.")
+        await callback.answer()
+        return
+
+    for idx, rec in enumerate(leader_rows[:5], start=1):
+        if callback.message:
+            await callback.message.answer(
+                f"🤖 <b>Maktab rahbari #{idx} — AI tahlil</b>\n\n"
+                + build_leader_ai_summary_text(rec),
+                parse_mode="HTML",
+            )
+    if len(leader_rows) > 5 and callback.message:
+        await callback.message.answer(
+            f"Jami {len(leader_rows)} ta rahbar testi bor. To'liq ro'yxat Excel hisobotda mavjud."
+        )
+    await callback.answer()
 
 
 @router.message(RegState.full_name)
@@ -4586,18 +4925,22 @@ async def reg_role(callback: CallbackQuery, state: FSMContext) -> None:
         return
 
     user_id = callback.from_user.id
+    username = f"@{callback.from_user.username}" if callback.from_user.username else "—"
     registered_users[user_id] = {
         "full_name": data["full_name"],
         "school": data["school"],
         "role": role,
+        "username": username,
+        "registered_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
+    save_data_store()
     await state.clear()
     if callback.message:
         await callback.message.edit_text(
             f"✅ <b>Ro'yxatdan o'tish muvaffaqiyatli yakunlandi!</b>\n\n"
-            f"👤 F.I.Sh: <b>{data['full_name']}</b>\n"
+            f"👤 F.I.Sh: <b>{html.escape(data['full_name'])}</b>\n"
             f"🏫 Maktab: <b>{data['school']}-maktab</b>\n"
-            f"📌 Rol: <b>{role}</b>\n\n"
+            f"📌 Rol: <b>{html.escape(role)}</b>\n\n"
             "Endi barcha bo'limlardan foydalanishingiz mumkin:",
             reply_markup=main_menu_keyboard(),
             parse_mode="HTML",
@@ -4610,6 +4953,7 @@ async def cmd_help(message: Message) -> None:
     await message.answer(
         "<b>Buyruqlar:</b>\n"
         "/start — Asosiy menyu va veb-platforma\n"
+        "/admin — Admin paneli (Excel hisobot va AI tahlil)\n"
         "/status — Servis holati\n"
         "/help — Yordam",
         parse_mode="HTML",
@@ -4683,11 +5027,111 @@ async def handle_health(request: web.Request) -> web.Response:
     return web.Response(text="OK", status=200)
 
 
+async def handle_save_result(request: web.Request) -> web.Response:
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "Invalid JSON"}, status=400)
+
+    if not isinstance(data, dict):
+        return web.json_response({"ok": False, "error": "Invalid payload"}, status=400)
+
+    data["saved_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    test_results.insert(0, data)
+    del test_results[2000:]
+    save_data_store()
+
+    if data.get("role") == "Maktab rahbari":
+        asyncio.create_task(notify_admins_about_leader_result(data))
+
+    return web.json_response({"ok": True})
+
+
+async def handle_admin_stats(request: web.Request) -> web.Response:
+    pin = request.query.get("pin", "").strip()
+    if pin != ADMIN_PIN:
+        return web.json_response({"ok": False, "error": "Unauthorized"}, status=403)
+    leader_count = sum(1 for r in test_results if r.get("role") == "Maktab rahbari")
+    return web.json_response(
+        {
+            "ok": True,
+            "bot_users_count": len(registered_users),
+            "results_count": len(test_results),
+            "leader_results_count": leader_count,
+        }
+    )
+
+
+async def handle_admin_export(request: web.Request) -> web.Response:
+    pin = request.query.get("pin", "").strip()
+    if pin != ADMIN_PIN:
+        return web.Response(text="Unauthorized", status=403)
+
+    export_type = request.query.get("type", "xls").lower()
+    date_tag = datetime.now().strftime("%Y-%m-%d")
+
+    if export_type == "csv":
+        headers = [
+            "Turi", "Sana", "Maktab", "Rol", "F.I.Sh", "Username / Toifa",
+            "Fan / Yo'nalish", "Ball", "Maksimal ball", "Foiz (%)", "Bo'shliqlar / AI xulosa"
+        ]
+        lines = [";".join(headers)]
+        for uid, u in registered_users.items():
+            row = [
+                "Bot foydalanuvchisi",
+                u.get("registered_at", ""),
+                f"{u.get('school', '')}-maktab",
+                u.get("role", ""),
+                u.get("full_name", ""),
+                u.get("username", ""),
+                "", "", "", "", f"Telegram ID: {uid}",
+            ]
+            lines.append(";".join(f'"{str(v).replace(chr(34), chr(34)*2)}"' for v in row))
+        for r in test_results:
+            ai = r.get("aiAnalysis") or {}
+            row = [
+                "Test natijasi",
+                r.get("date", ""),
+                f"{r.get('schoolId', '')}-maktab",
+                r.get("role", ""),
+                r.get("name", ""),
+                r.get("category", ""),
+                r.get("subject", ""),
+                r.get("score", ""),
+                r.get("maxScore", ""),
+                r.get("pct", ""),
+                ai.get("aiOverview") or r.get("gaps", ""),
+            ]
+            lines.append(";".join(f'"{str(v).replace(chr(34), chr(34)*2)}"' for v in row))
+        body = ("\uFEFF" + "\n".join(lines)).encode("utf-8")
+        return web.Response(
+            body=body,
+            content_type="text/csv",
+            charset="utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="karmana_admin_hisobot_{date_tag}.csv"'
+            },
+        )
+
+    xls_bytes = generate_admin_excel_html()
+    return web.Response(
+        body=xls_bytes,
+        content_type="application/vnd.ms-excel",
+        charset="utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="karmana_admin_hisobot_{date_tag}.xls"'
+        },
+    )
+
+
 async def start_web_server() -> web.AppRunner:
     app = web.Application()
     app.router.add_get("/", handle_index)
     app.router.add_get("/index.html", handle_index)
     app.router.add_get("/health", handle_health)
+    app.router.add_post("/api/results", handle_save_result)
+    app.router.add_get("/api/admin/stats", handle_admin_stats)
+    app.router.add_get("/api/admin/export", handle_admin_export)
 
     runner = web.AppRunner(app)
     await runner.setup()
@@ -4699,6 +5143,8 @@ async def start_web_server() -> web.AppRunner:
 
 
 async def main() -> None:
+    global bot_instance
+    load_data_store()
     runner = await start_web_server()
     bot = None
     try:
@@ -4711,6 +5157,7 @@ async def main() -> None:
             return
 
         bot = Bot(token=BOT_TOKEN)
+        bot_instance = bot
         dp = Dispatcher(storage=MemoryStorage())
         dp.include_router(router)
 
