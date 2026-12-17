@@ -6519,6 +6519,36 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
     // UI text-node dictionary for buttons, headings, tabs, badges, labels
     const UI_EXACT_I18N = [
+      ["Bosh menyu", { en: "Main menu", de: "Hauptmenü", fr: "Menu principal", ru: "Главное меню", tr: "Ana menü" }],
+      ["Qayta boshlash", { en: "Restart", de: "Neu starten", fr: "Recommencer", ru: "Начать заново", tr: "Yeniden başla" }],
+      ["Keyingi savol →", { en: "Next question →", de: "Nächste Frage →", fr: "Question suivante →", ru: "Следующий вопрос →", tr: "Sonraki soru →" }],
+      ["Keyingi savol", { en: "Next question", de: "Nächste Frage", fr: "Question suivante", ru: "Следующий вопрос", tr: "Sonraki soru" }],
+      ["YASHIL MAKTABLAR (≥ 80.0% · 10 ta)", { en: "GREEN SCHOOLS (≥ 80.0% · 10)", de: "GRÜNE SCHULEN (≥ 80.0% · 10)", fr: "ÉCOLES VERTES (≥ 80.0% · 10)", ru: "ЗЕЛЁНЫЕ ШКОЛЫ (≥ 80.0% · 10)", tr: "YEŞİL OKULLAR (≥ %80.0 · 10)" }],
+      ["Yashil maktablar (≥80.0%)", { en: "Green schools (≥80.0%)", de: "Grüne Schulen (≥80.0%)", fr: "Écoles vertes (≥80.0%)", ru: "Зелёные школы (≥80.0%)", tr: "Yeşil okullar (≥%80.0)" }],
+      ["Yashil maktablar", { en: "Green schools", de: "Grüne Schulen", fr: "Écoles vertes", ru: "Зелёные школы", tr: "Yeşil okullar" }],
+      ["YASHIL MAKTAB", { en: "GREEN SCHOOL", de: "GRÜNE SCHULE", fr: "ÉCOLE VERTE", ru: "ЗЕЛЁНАЯ ШКОЛА", tr: "YEŞİL OKUL" }],
+      ["SARIQ MAKTABLAR (70.0–79.9% · 10 ta)", { en: "YELLOW SCHOOLS (70.0–79.9% · 10)", de: "GELBE SCHULEN (70.0–79.9% · 10)", fr: "ÉCOLES JAUNES (70.0–79.9% · 10)", ru: "ЖЁЛТЫЕ ШКОЛЫ (70.0–79.9% · 10)", tr: "SARI OKULLAR (%70.0–79.9 · 10)" }],
+      ["Sariq maktablar (70.0–79.9%)", { en: "Yellow schools (70.0–79.9%)", de: "Gelbe Schulen (70.0–79.9%)", fr: "Écoles jaunes (70.0–79.9%)", ru: "Жёлтые школы (70.0–79.9%)", tr: "Sarı okullar (%70.0–79.9)" }],
+      ["Sariq maktablar", { en: "Yellow schools", de: "Gelbe Schulen", fr: "Écoles jaunes", ru: "Жёлтые школы", tr: "Sarı okullar" }],
+      ["SARIQ MAKTAB", { en: "YELLOW SCHOOL", de: "GELBE SCHULE", fr: "ÉCOLE JAUNE", ru: "ЖЁЛТАЯ ШКОЛА", tr: "SARI OKUL" }],
+      ["QIZIL MAKTABLAR (< 70.0% · 6 ta)", { en: "RED SCHOOLS (< 70.0% · 6)", de: "ROTE SCHULEN (< 70.0% · 6)", fr: "ÉCOLES ROUGES (< 70.0% · 6)", ru: "КРАСНЫЕ ШКОЛЫ (< 70.0% · 6)", tr: "KIRMIZI OKULLAR (< %70.0 · 6)" }],
+      ["Qizil maktablar (<70.0%)", { en: "Red schools (<70.0%)", de: "Rote Schulen (<70.0%)", fr: "Écoles rouges (<70.0%)", ru: "Красные школы (<70.0%)", tr: "Kırmızı okullar (<%70.0)" }],
+      ["Qizil maktablar", { en: "Red schools", de: "Rote Schulen", fr: "Écoles rouges", ru: "Красные школы", tr: "Kırmızı okullar" }],
+      ["QIZIL MAKTAB", { en: "RED SCHOOL", de: "ROTE SCHULE", fr: "ÉCOLE ROUGE", ru: "КРАСНАЯ ШКОЛА", tr: "KIRMIZI OKUL" }],
+      ["Yangi baholashdagi maktab", { en: "New assessment school", de: "Schule mit neuer Bewertung", fr: "École nouvelle évaluation", ru: "Школа с новой системой оценки", tr: "Yeni değerlendirme okulu" }],
+      ["Yangi baholash", { en: "New assessment", de: "Neue Bewertung", fr: "Nouvelle évaluation", ru: "Новая оценка", tr: "Yeni değerlendirme" }],
+      ["An'anaviy baholash", { en: "Traditional assessment", de: "Traditionelle Bewertung", fr: "Évaluation traditionnelle", ru: "Традиционная оценка", tr: "Geleneksel değerlendirme" }],
+      ["Zarafshon shahri", { en: "Zarafshan City", de: "Stadt Zarafschon", fr: "Ville de Zarafchan", ru: "г. Зарафшан", tr: "Zarafşan Şehri" }],
+      ["Nurota tumani", { en: "Nurota District", de: "Bezirk Nurota", fr: "District de Nurota", ru: "Нуратинский район", tr: "Nurota İlçesi" }],
+      ["Navoiy shahri", { en: "Navoi City", de: "Stadt Navoiy", fr: "Ville de Navoï", ru: "г. Навои", tr: "Navoiy Şehri" }],
+      ["Uchquduq tumani", { en: "Uchquduq District", de: "Bezirk Uchquduq", fr: "District d'Outchkoudouk", ru: "Учкудукский район", tr: "Uçkuduk İlçesi" }],
+      ["Navbahor tumani", { en: "Navbahor District", de: "Bezirk Navbahor", fr: "District de Navbahor", ru: "Навбахорский район", tr: "Navbahar İlçesi" }],
+      ["Qiziltepa tumani", { en: "Qiziltepa District", de: "Bezirk Qiziltepa", fr: "District de Kiziltepa", ru: "Кызылтепинский район", tr: "Kızıltepe İlçesi" }],
+      ["Karmana tumani", { en: "Karmana District", de: "Bezirk Karmana", fr: "District de Karmana", ru: "Карманинский район", tr: "Karmana İlçesi" }],
+      ["Konimex tumani", { en: "Konimex District", de: "Bezirk Konimex", fr: "District de Konimekh", ru: "Конимехский район", tr: "Konimeh İlçesi" }],
+      ["Xatirchi tumani", { en: "Xatirchi District", de: "Bezirk Xatirchi", fr: "District de Khatirchi", ru: "Хатырчинский район", tr: "Hatirçi İlçesi" }],
+      ["G'ozg'on shahri", { en: "Gozgon City", de: "Stadt Gozgon", fr: "Ville de Gozgon", ru: "г. Газган", tr: "Gozgon Şehri" }],
+      ["maktab", { en: "school", de: "Schule", fr: "école", ru: "школа", tr: "okul" }],
       ["Asosiy menyu", { en: "Main menu", de: "Hauptmenü", fr: "Menu principal", ru: "Главное меню", tr: "Ana menü" }],
       ["⌂ Bosh menyu", { en: "⌂ Main menu", de: "⌂ Hauptmenü", fr: "⌂ Menu principal", ru: "⌂ Главное меню", tr: "⌂ Ana menü" }],
       ["Orqaga", { en: "Back", de: "Zurück", fr: "Retour", ru: "Назад", tr: "Geri" }],
@@ -6670,6 +6700,67 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       };
     }
 
+    function applyPatternTranslations(str, lang) {
+      if (!str || lang === "uz") return str;
+      let s = str;
+      const schoolTpl = { en: "School #$1", de: "Schule Nr. $1", fr: "École n° $1", ru: "Школа № $1", tr: "$1. Okul" }[lang];
+      const teamTpl = { en: "Team $1", de: "Team $1", fr: "Équipe $1", ru: "Команда $1", tr: "$1. Takım" }[lang];
+      const gradeTpl = { en: "Grade $1", de: "$1. Klasse", fr: "Classe $1", ru: "$1 класс", tr: "$1. Sınıf" }[lang];
+      const rankTpl = { en: "#$1 place", de: "$1. Platz", fr: "$1e place", ru: "$1-е место", tr: "$1. sıra" }[lang];
+      const cityTpl = { en: "$1 City", de: "Stadt $1", fr: "Ville de $1", ru: "г. $1", tr: "$1 Şehri" }[lang];
+      const distTpl = { en: "$1 District", de: "Bezirk $1", fr: "District de $1", ru: "$1 район", tr: "$1 İlçesi" }[lang];
+      const newAss = { en: "New assessment", de: "Neue Bewertung", fr: "Nouvelle évaluation", ru: "Новая оценка", tr: "Yeni değerlendirme" }[lang];
+      const tradAss = { en: "Traditional assessment", de: "Traditionelle Bewertung", fr: "Évaluation traditionnelle", ru: "Традиционная оценка", tr: "Geleneksel değerlendirme" }[lang];
+      const schoolWord = { en: "school", de: "Schule", fr: "école", ru: "школа", tr: "okul" }[lang];
+      const qWord = { en: "questions", de: "Fragen", fr: "questions", ru: "вопр.", tr: "soru" }[lang];
+      const ptsWord = { en: "pts", de: "Pkt", fr: "pts", ru: "балл.", tr: "puan" }[lang];
+      const pcsWord = { en: "", de: "", fr: "", ru: "шт.", tr: "adet" }[lang];
+
+      // Replace exact Uzbek district names embedded inside longer sentences too
+      const distPairs = [
+        ["Zarafshon shahri", { en: "Zarafshan City", de: "Stadt Zarafschon", fr: "Ville de Zarafchan", ru: "г. Зарафшан", tr: "Zarafşan Şehri" }],
+        ["Nurota tumani", { en: "Nurota District", de: "Bezirk Nurota", fr: "District de Nurota", ru: "Нуратинский район", tr: "Nurota İlçesi" }],
+        ["Navoiy shahri", { en: "Navoi City", de: "Stadt Navoiy", fr: "Ville de Navoï", ru: "г. Навои", tr: "Navoiy Şehri" }],
+        ["Uchquduq tumani", { en: "Uchquduq District", de: "Bezirk Uchquduq", fr: "District d'Outchkoudouk", ru: "Учкудукский район", tr: "Uçkuduk İlçesi" }],
+        ["Navbahor tumani", { en: "Navbahor District", de: "Bezirk Navbahor", fr: "District de Navbahor", ru: "Навбахорский район", tr: "Navbahar İlçesi" }],
+        ["Qiziltepa tumani", { en: "Qiziltepa District", de: "Bezirk Qiziltepa", fr: "District de Kiziltepa", ru: "Кызылтепинский район", tr: "Kızıltepe İlçesi" }],
+        ["Karmana tumani", { en: "Karmana District", de: "Bezirk Karmana", fr: "District de Karmana", ru: "Карманинский район", tr: "Karmana İlçesi" }],
+        ["Konimex tumani", { en: "Konimex District", de: "Bezirk Konimex", fr: "District de Konimekh", ru: "Конимехский район", tr: "Konimeh İlçesi" }],
+        ["Xatirchi tumani", { en: "Xatirchi District", de: "Bezirk Xatirchi", fr: "District de Khatirchi", ru: "Хатырчинский район", tr: "Hatirçi İlçesi" }],
+        ["G'ozg'on shahri", { en: "Gozgon City", de: "Stadt Gozgon", fr: "Ville de Gozgon", ru: "г. Газган", tr: "Gozgon Şehri" }],
+        ["Yangi baholashdagi maktab", { en: "New assessment school", de: "Schule mit neuer Bewertung", fr: "École nouvelle évaluation", ru: "Школа с новой оценкой", tr: "Yeni değerlendirme okulu" }],
+        ["Yashil maktablar", { en: "Green schools", de: "Grüne Schulen", fr: "Écoles vertes", ru: "Зелёные школы", tr: "Yeşil okullar" }],
+        ["Sariq maktablar", { en: "Yellow schools", de: "Gelbe Schulen", fr: "Écoles jaunes", ru: "Жёлтые школы", tr: "Sarı okullar" }],
+        ["Qizil maktablar", { en: "Red schools", de: "Rote Schulen", fr: "Écoles rouges", ru: "Красные школы", tr: "Kırmızı okullar" }],
+        ["YASHIL MAKTABLAR", { en: "GREEN SCHOOLS", de: "GRÜNE SCHULEN", fr: "ÉCOLES VERTES", ru: "ЗЕЛЁНЫЕ ШКОЛЫ", tr: "YEŞİL OKULLAR" }],
+        ["SARIQ MAKTABLAR", { en: "YELLOW SCHOOLS", de: "GELBE SCHULEN", fr: "ÉCOLES JAUNES", ru: "ЖЁЛТЫЕ ШКОЛЫ", tr: "SARI OKULLAR" }],
+        ["QIZIL MAKTABLAR", { en: "RED SCHOOLS", de: "ROTE SCHULEN", fr: "ÉCOLES ROUGES", ru: "КРАСНЫЕ ШКОЛЫ", tr: "KIRMIZI OKULLAR" }],
+        ["YASHIL MAKTAB", { en: "GREEN SCHOOL", de: "GRÜNE SCHULE", fr: "ÉCOLE VERTE", ru: "ЗЕЛЁНАЯ ШКОЛА", tr: "YEŞİL OKUL" }],
+        ["SARIQ MAKTAB", { en: "YELLOW SCHOOL", de: "GELBE SCHULE", fr: "ÉCOLE JAUNE", ru: "ЖЁЛТАЯ ШКОЛА", tr: "SARI OKUL" }],
+        ["QIZIL MAKTAB", { en: "RED SCHOOL", de: "ROTE SCHULE", fr: "ÉCOLE ROUGE", ru: "КРАСНАЯ ШКОЛА", tr: "KIRMIZI OKUL" }],
+        ["Bosh menyu", { en: "Main menu", de: "Hauptmenü", fr: "Menu principal", ru: "Главное меню", tr: "Ana menü" }],
+        ["Qayta boshlash", { en: "Restart", de: "Neu starten", fr: "Recommencer", ru: "Начать заново", tr: "Yeniden başla" }],
+        ["Keyingi savol", { en: "Next question", de: "Nächste Frage", fr: "Question suivante", ru: "Следующий вопрос", tr: "Sonraki soru" }]
+      ];
+      for (const [uzTerm, map] of distPairs) {
+        if (map[lang] && s.includes(uzTerm)) s = s.split(uzTerm).join(map[lang]);
+      }
+
+      if (schoolTpl) s = s.replace(/\b(\d+)-maktab\b/gi, schoolTpl);
+      if (teamTpl) s = s.replace(/\b(\d+)-jamoa\b/gi, teamTpl);
+      if (gradeTpl) s = s.replace(/\b(\d+)-sinf\b/gi, gradeTpl);
+      if (rankTpl) s = s.replace(/\b(\d+)-o'rin\b/gi, rankTpl);
+      if (newAss) s = s.replace(/Yangi baholash/gi, newAss);
+      if (tradAss) s = s.replace(/An'anaviy baholash/gi, tradAss);
+      if (schoolWord) s = s.replace(/\bmaktab\b/gi, schoolWord);
+      if (qWord) s = s.replace(/\bsavol\b/gi, qWord);
+      if (ptsWord) s = s.replace(/\bball\b/gi, ptsWord);
+      if (pcsWord !== undefined) s = s.replace(/\b(\d+)\s+ta\b/gi, pcsWord ? `$1 ${pcsWord}` : "$1");
+      if (cityTpl) s = s.replace(/([A-Za-z'‘`]+)\s+shahri/g, cityTpl);
+      if (distTpl) s = s.replace(/([A-Za-z'‘`]+)\s+tumani/g, distTpl);
+      return s;
+    }
+
     function translateVisibleUi(lang) {
       const safeLang = SUPPORTED_WEB_LANGS.includes(lang) ? lang : "uz";
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
@@ -6708,7 +6799,14 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         } else if (__liveTrCache.has(`${safeLang}::${trimmed}`)) {
           const leading = orig.match(/^\s*/)[0] || "";
           const trailing = orig.match(/\s*$/)[0] || "";
-          node.nodeValue = `${leading}${__liveTrCache.get(`${safeLang}::${trimmed}`)}${trailing}`;
+          node.nodeValue = `${leading}${applyPatternTranslations(__liveTrCache.get(`${safeLang}::${trimmed}`), safeLang)}${trailing}`;
+        } else {
+          const pat = applyPatternTranslations(trimmed, safeLang);
+          if (pat !== trimmed) {
+            const leading = orig.match(/^\s*/)[0] || "";
+            const trailing = orig.match(/\s*$/)[0] || "";
+            node.nodeValue = `${leading}${pat}${trailing}`;
+          }
         }
         // Leave unknown sentences pure Uzbek until /api/translate returns clean full translation
       }
