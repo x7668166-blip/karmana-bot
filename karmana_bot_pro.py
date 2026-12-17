@@ -34,6 +34,7 @@ DATA_FILE = Path(os.environ.get("DATA_FILE", "karmana_data_store.json"))
 
 # Ma'lumotlarni xotirada va JSON faylda saqlash
 registered_users: dict[int, dict] = {}
+user_languages: dict[int, str] = {}
 test_results: list[dict] = []
 used_question_signatures: set[str] = set()
 authenticated_admins: set[int] = set(ADMIN_IDS)
@@ -41,13 +42,15 @@ bot_instance: Bot | None = None
 
 
 def load_data_store() -> None:
-    global registered_users, test_results, used_question_signatures
+    global registered_users, user_languages, test_results, used_question_signatures
     if not DATA_FILE.exists():
         return
     try:
         raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
         users_raw = raw.get("registered_users", {})
         registered_users = {int(k): v for k, v in users_raw.items() if str(k).isdigit()}
+        langs_raw = raw.get("user_languages", {})
+        user_languages = {int(k): str(v) for k, v in langs_raw.items() if str(k).isdigit() and v in ("uz", "en", "de", "fr", "ru")}
         results_raw = raw.get("test_results", [])
         if isinstance(results_raw, list):
             test_results = results_raw
@@ -70,6 +73,7 @@ def save_data_store() -> None:
         used_list = list(used_question_signatures)[-25000:]
         payload = {
             "registered_users": {str(k): v for k, v in registered_users.items()},
+            "user_languages": {str(k): v for k, v in user_languages.items()},
             "test_results": test_results[:2000],
             "used_question_signatures": used_list,
         }
@@ -419,6 +423,17 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         <span id="headerActiveSchoolBadge" class="hidden sm:inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/15 border border-white/20">
           1-maktab · Yangi baholash
         </span>
+        <select
+          id="platformLangSelect"
+          onchange="changePlatformLanguage(this.value)"
+          aria-label="Language"
+          class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-bold outline-none cursor-pointer">
+          <option value="uz" class="text-slate-900">🇺🇿 O'zbekcha</option>
+          <option value="en" class="text-slate-900">🇬🇧 English</option>
+          <option value="de" class="text-slate-900">🇩🇪 Deutsch</option>
+          <option value="fr" class="text-slate-900">🇫🇷 Français</option>
+          <option value="ru" class="text-slate-900">🇷🇺 Русский</option>
+        </select>
         <button
           type="button"
           id="adminHeaderBtn"
@@ -2578,6 +2593,165 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             ans: `${red / g}/${tot / g}`, wrong: [`${blue / gcd(blue, tot)}/${tot / gcd(blue, tot)}`, `${red}/${blue}`, `1/${tot}`],
             exp: `P = ${red} / (${red} + ${blue}) = ${red}/${tot} = ${red / g}/${tot / g}.`
           };
+        },
+        () => {
+          const a = randInt(2, 6), b = randInt(1, 9), c = randInt(1, 10), x0 = randInt(1, 5);
+          const fPrime = 2 * a * x0 + b;
+          return {
+            level: "Murakkab", topic: "Matematik analiz · Hosila",
+            text: `f(x) = ${a}x² + ${b}x + ${c} funksiyaning x₀ = ${x0} nuqtadagi hosilasini f'(x₀) toping.`,
+            ans: `${fPrime}`,
+            wrong: [`${a * x0 * x0 + b * x0 + c}`, `${a * x0 + b}`, `${fPrime + b}`],
+            exp: `f'(x) = ${2 * a}x + ${b}, shuning uchun f'(${x0}) = ${2 * a}·${x0} + ${b} = ${fPrime}.`
+          };
+        },
+        () => {
+          const k = randInt(1, 4), b = randInt(1, 5), n = randInt(2, 4);
+          // ∫_0^n (3k x² + 2b x) dx = k n³ + b n²
+          const val = k * n * n * n + b * n * n;
+          return {
+            level: "Murakkab", topic: "Matematik analiz · Aniq integral",
+            text: `∫₀^${n} (${3 * k}x² + ${2 * b}x) dx aniq integralning qiymatini toping.`,
+            ans: `${val}`,
+            wrong: [`${val - b * n}`, `${3 * k * n * n + 2 * b * n}`, `${val + k * n}`],
+            exp: `Boshlang'ich funksiya F(x) = ${k}x³ + ${b}x². F(${n}) − F(0) = ${k}·${n}³ + ${b}·${n}² = ${val}.`
+          };
+        },
+        () => {
+          const triples = [
+            { s: "3/5", c: "4/5", t: "3/4", ct: "4/3" },
+            { s: "5/13", c: "12/13", t: "5/12", ct: "12/5" },
+            { s: "8/17", c: "15/17", t: "8/15", ct: "15/8" },
+            { s: "7/25", c: "24/25", t: "7/24", ct: "24/7" }
+          ];
+          const tr = pickOne(triples);
+          return {
+            level: "O'rta", topic: "Trigonometriya · Asosiy ayniyatlar",
+            text: `Agar α ∈ (0; π/2) va sin α = ${tr.s} bo'lsa, tg α ning qiymatini toping.`,
+            ans: tr.t,
+            wrong: [tr.ct, tr.c, tr.s],
+            exp: `cos α = √(1 − sin²α) = ${tr.c}, demak tg α = sin α / cos α = ${tr.t}.`
+          };
+        },
+        () => {
+          const r = randInt(3, 8), b = randInt(4, 9);
+          const total = r + b;
+          // gcd helper
+          const gcd = (x, y) => (y === 0 ? x : gcd(y, x % y));
+          const g = gcd(r, total);
+          const num = r / g, den = total / g;
+          const g2 = gcd(b, total);
+          return {
+            level: "O'rta", topic: "Ehtimollar nazariyasi",
+            text: `Qutida ${r} ta qizil va ${b} ta ko'k shar bor. Tavakkaliga bitta shar olinganda uning qizil bo'lish ehtimolini (qisqarmas kasr ko'rinishida) toping.`,
+            ans: `${num}/${den}`,
+            wrong: [`${b / g2}/${total / g2}`, `${r}/${b}`, `${num}/${den + 1}`],
+            exp: `Jami sharlar soni ${total} ta. Qizil chiqish ehtimoli P = ${r}/${total} = ${num}/${den}.`
+          };
+        },
+        () => {
+          const h = randInt(-3, 3);
+          const k = randInt(-4, 4);
+          const a = pickOne([1, -1, 2]);
+          const xTest = h + pickOne([-2, 2, 3]);
+          const yTest = a * (xTest - h) * (xTest - h) + k;
+          // SVG coordinate plane
+          const cx = 160, cy = 110, sc = 18;
+          const pts = [];
+          for (let dx = -4; dx <= 4; dx += 0.25) {
+            const x = h + dx;
+            const y = a * dx * dx + k;
+            const sx = cx + x * sc;
+            const sy = cy - y * sc;
+            if (sy >= 8 && sy <= 212 && sx >= 15 && sx <= 305) pts.push(`${sx.toFixed(1)},${sy.toFixed(1)}`);
+          }
+          const vx = cx + h * sc, vy = cy - k * sc;
+          const svg = `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="220" rx="12" fill="#f8fafc"/>
+            <g stroke="#e2e8f0" stroke-width="1">
+              <line x1="20" y1="${cy}" x2="300" y2="${cy}" stroke="#64748b" stroke-width="1.5"/>
+              <line x1="${cx}" y1="15" x2="${cx}" y2="205" stroke="#64748b" stroke-width="1.5"/>
+            </g>
+            <text x="303" y="${cy + 4}" font-size="11" fill="#334155" font-weight="bold">x</text>
+            <text x="${cx + 5}" y="18" font-size="11" fill="#334155" font-weight="bold">y</text>
+            <polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="${pts.join(" ")}"/>
+            <circle cx="${vx}" cy="${vy}" r="4.5" fill="#dc2626"/>
+            <text x="${Math.min(240, vx + 7)}" y="${Math.max(22, vy - 6)}" font-size="10.5" fill="#991b1b" font-weight="bold">V(${h}; ${k})</text>
+            <text x="16" y="20" font-size="10" fill="#1e3a8a" font-weight="bold">a = ${a}</text>
+          </svg>`;
+          return {
+            level: "Murakkab", topic: "Funksiya grafigi · Parabola tahlili",
+            text: `Chizmada uchi V(${h}; ${k}) bo'lgan y = a(x − h)² + k parabola tasvirlangan (a = ${a}). Grafikning x = ${xTest} nuqtadagi ordinatasini (y qiymatini) toping.`,
+            svg,
+            ans: `${yTest}`,
+            wrong: [`${yTest + a * 2}`, `${a * xTest * xTest + k}`, `${yTest - 2}`],
+            exp: `Parabola tenglamasi: y = ${a}(x − (${h}))² + (${k}). x = ${xTest} qo'yilsa: y = ${a}·(${xTest - h})² + (${k}) = ${yTest}.`
+          };
+        },
+        () => {
+          const triples = [[6, 8, 10], [5, 12, 13], [9, 12, 15], [8, 15, 17], [12, 16, 20]];
+          const [a, b, c] = pickOne(triples);
+          const area = (a * b) / 2;
+          const perim = a + b + c;
+          const svg = `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="200" rx="12" fill="#f8fafc"/>
+            <polygon points="75,160 235,160 75,45" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2.5"/>
+            <rect x="75" y="144" width="16" height="16" fill="none" stroke="#1d4ed8" stroke-width="1.5"/>
+            <text x="148" y="178" font-size="12" fill="#0f172a" font-weight="bold">b = ${b} sm</text>
+            <text x="20" y="108" font-size="12" fill="#0f172a" font-weight="bold">a = ${a} sm</text>
+            <text x="165" y="96" font-size="12" fill="#dc2626" font-weight="bold">c = ?</text>
+          </svg>`;
+          return {
+            level: "O'rta", topic: "Geometriya · Chizma tahlili (Pifagor + Yuza)",
+            text: `Chizmadagi to'g'ri burchakli uchburchakning katetlari a = ${a} sm va b = ${b} sm. Uchburchakning perimetri (P) va yuzasini (S) toping.`,
+            svg,
+            ans: `P = ${perim} sm, S = ${area} sm²`,
+            wrong: [`P = ${perim + 2} sm, S = ${area} sm²`, `P = ${perim} sm, S = ${a * b} sm²`, `P = ${a + b} sm, S = ${area} sm²`],
+            exp: `Gipotenuza c = √(${a}² + ${b}²) = ${c} sm. P = ${a} + ${b} + ${c} = ${perim} sm, S = (${a}·${b})/2 = ${area} sm².`
+          };
+        },
+        () => {
+          const vals = [randInt(20, 45), randInt(35, 65), randInt(25, 55), randInt(40, 75)];
+          const labels = ["I chorak", "II chorak", "III chorak", "IV chorak"];
+          const total = vals.reduce((s, x) => s + x, 0);
+          const avg = +(total / 4).toFixed(1);
+          const maxH = 120;
+          const bars = vals.map((v, i) => {
+            const h = Math.round((v / 80) * maxH);
+            const x = 52 + i * 62;
+            const y = 160 - h;
+            return `<rect x="${x}" y="${y}" width="38" height="${h}" rx="4" fill="${i === 3 ? '#16a34a' : '#2563eb'}"/>
+              <text x="${x + 19}" y="${y - 5}" text-anchor="middle" font-size="11" font-weight="bold" fill="#0f172a">${v}</text>
+              <text x="${x + 19}" y="178" text-anchor="middle" font-size="9.5" fill="#475569">${labels[i]}</text>`;
+          }).join("");
+          const svg = `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="200" rx="12" fill="#f8fafc"/>
+            <line x1="36" y1="160" x2="296" y2="160" stroke="#64748b" stroke-width="1.5"/>
+            <line x1="36" y1="28" x2="36" y2="160" stroke="#64748b" stroke-width="1.5"/>
+            ${bars}
+            <text x="160" y="20" text-anchor="middle" font-size="11" font-weight="bold" fill="#1e3a8a">Choraklar bo'yicha o'rtacha ball/natija</text>
+          </svg>`;
+          return {
+            level: "O'rta", topic: "Statistika · Ustunli diagramma tahlili",
+            text: `Diagrammada maktab jamoasining 4 ta chorakda olgan ballari berilgan. Jami ball va choraklar bo'yicha o'rtacha arifmetik qiymatni toping.`,
+            svg,
+            ans: `Jami ${total}, o'rtacha ${avg}`,
+            wrong: [`Jami ${total}, o'rtacha ${+(avg + 2.5).toFixed(1)}`, `Jami ${total + 10}, o'rtacha ${avg}`, `Jami ${total - 5}, o'rtacha ${+(avg - 1.5).toFixed(1)}`],
+            exp: `Jami = ${vals.join(" + ")} = ${total}. O'rtacha = ${total} / 4 = ${avg}.`
+          };
+        },
+        () => {
+          const v1 = randInt(40, 70), v2 = randInt(50, 80);
+          const tMeet = randInt(2, 4);
+          const s = (v1 + v2) * tMeet;
+          const tAlone = +(s / v1).toFixed(1);
+          return {
+            level: "Murakkab", topic: "Ko'p bosqichli matnli masala · Harakat",
+            text: `Ikki shahar orasidan bir vaqtda bir-biriga qarab ${v1} km/soat va ${v2} km/soat tezlik bilan ikki avtomobil yo'lga chiqib, ${tMeet} soatdan keyin uchrashdi. Birinchi avtomobil butun yo'lni yolg'iz o'zi necha soatda bosib o'tadi?`,
+            ans: `${tAlone} soat`,
+            wrong: [`${+(s / v2).toFixed(1)} soat`, `${tMeet * 2} soat`, `${+(tAlone + 1.5).toFixed(1)} soat`],
+            exp: `1-qadam: S = (${v1} + ${v2}) · ${tMeet} = ${s} km. 2-qadam: t₁ = ${s} / ${v1} ≈ ${tAlone} soat.`
+          };
         }
       ],
       "Ona tili va adabiyot": [
@@ -2746,6 +2920,69 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             wrong: shuffleCopy(["Tajnis", "Tazod (qarama-qarshi qo'yish)", "Irsoli masal", "Mubolag'a (bo'rttirish)", "Tashxis (jonlantirish)"]).filter(x => x !== item.ans).slice(0, 3),
             exp: `Mazkur parchada "${item.ans}" badiiy vositasi qo'llangan.`
           };
+        },
+        () => {
+          const pool = [
+            { q: "Quyidagi gapda qaysi badiiy tasviriy vosita qo'llangan: «Toshkent — sharqning oltin darvozasi»?", a: "Istiora (metafora)", w: ["O'xshatish", "Mubolag'a", "Kinoya"], e: "O'xshatish qo'shimchalarisiz bir narsa boshqasiga bevosita ko'chirilgan." },
+            { q: "«Ko'z yoshlaridan daryolar oqdi» jumlasida qaysi san'at qo'llangan?", a: "Mubolag'a (giperbola)", w: ["Sifatlash", "Jonlantirish", "Tashbeh"], e: "Hodisa haddan tashqari bo'rttirib tasvirlangan." },
+            { q: "«Shamol deraza oynasini ohista chertib, bizni chaqirdi» — bu qaysi badiiy vosita?", a: "Jonlantirish (tashxis)", w: ["Mubolag'a", "Kinoya", "Litota"], e: "Jonsiz narsaga (shamolga) insonga xos harakat ko'chirilgan." },
+            { q: "«Yuzi oydek yorug'» iborasida qaysi tasviriy vosita mavjud?", a: "O'xshatish (tashbeh)", w: ["Istiora", "Mubolag'a", "Sifatlash"], e: "«-dek» o'xshatish qo'shimchasi orqali tashbeh yasalgan." },
+            { q: "«Kichkinagina chumoli» o'rniga «no'xatday bola» deyilsa, bu qaysi san'at turiga kiradi?", a: "Kichraytirish (litota / tafrit)", w: ["Mubolag'a", "Kinoya", "Tajnis"], e: "Hajm/holat kichraytirib ko'rsatilmoqda." }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Adabiyot · Badiiy tasviriy vositalar", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            { q: "Undalma gapning o'rtasida kelganda qaysi tinish belgisi bilan ajratiladi?", a: "Ikki tomondan vergul bilan", w: ["Nuqtali vergul bilan", "Tire bilan", "Faqat oldidan vergul bilan"], e: "Gap o'rtasidagi undalma ikki tomonidan vergul bilan ajratiladi." },
+            { q: "Kirish so'zlar (albatta, demak, ehtimol) gapda qanday tinish belgisi bilan ajratiladi?", a: "Vergul bilan", w: ["Ikki nuqta bilan", "Qavs bilan", "Tire bilan"], e: "Kirish so'zlar boshqa bo'laklardan vergul bilan ajratiladi." },
+            { q: "«Men ishonamanki, siz albatta g'alaba qozonasiz» gapidagi vergul nima uchun qo'yilgan?", a: "Ergash gapli qo'shma gap bo'laklarini ajratish uchun", w: ["Uyushiq bo'laklar uchun", "Undalmani ajratish uchun", "Ajratilgan bo'lak uchun"], e: "«-ki» bog'lovchisi bilan bog'langan ergash gap oldidan/keyin vergul qo'yiladi." },
+            { q: "Ega va ot-kesim orasida bog'lama bo'lmaganda, odatda qanday tinish belgisi qo'yiladi?", a: "Tire (—)", w: ["Ikki nuqta (:)", "Nuqtali vergul (;)", "Ko'p nuqta (...)"], e: "Masalan: «Bilim — baxt kaliti»." }
+          ];
+          const it = pickOne(pool);
+          return { level: "Murakkab", topic: "Ona tili · Punktuatsiya", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            {
+              q: "MATN: «Orol dengizi qurishi natijasida uning tubida paydo bo'lgan tuzli cho'l — Orolqum maydoni kengaydi. Olimlar chang-tuz bo'ronlarini kamaytirish uchun saksovul kabi sho'rga chidamli o'simliklarni ekish eng samarali ekologik yechim ekanini ta'kidlashmoqda.»\n\nMatndan kelib chiqadigan asosiy xulosa nima?",
+              a: "Saksovul ekish chang-tuz bo'ronlarini kamaytirishning samarali chorasidir",
+              w: ["Orol dengizi yaqin yillarda o'z-o'zidan to'ladi", "Orolqumda hech qanday o'simlik o'smaydi", "Olimlar cho'llanishni to'xtatish mumkin emas deb hisoblashadi"],
+              e: "Matnda aynan saksovul kabi o'simliklarni ekish samarali ekologik yechim sifatida keltirilgan."
+            },
+            {
+              q: "MATN: «Qadimiy Karmana shahri Buyuk Ipak yo'li bo'yida joylashgani sababli savdo va ilm-fan markazlaridan biri bo'lgan. Mirzo Ulug'bek davrida qurilgan Qosim Shayx xonaqohi va Sardoba kabi yodgorliklar bu hududning boy me'moriy merosidan dalolat beradi.»\n\nMatnga ko'ra, Karmananing savdo markazi bo'lishiga nima sabab bo'lgan?",
+              a: "Buyuk Ipak yo'li bo'yida joylashganligi",
+              w: ["Faqat dengizga chiqish yo'li borligi", "Qosim Shayx xonaqohining balandligi", "Zamonaviy zavodlarning ko'pligi"],
+              e: "Matnning birinchi gapida sabab ochiq ko'rsatilgan: «Buyuk Ipak yo'li bo'yida joylashgani sababli»."
+            },
+            {
+              q: "MATN: «Sun'iy intellekt vositalari o'quvchilarning mustaqil fikrlashini almashtirmasligi, aksincha, ularga murakkab mavzularni tezroq tushunish va amaliy mashq qilishda yordamchi bo'lishi lozim.»\n\nMatndagi «aksincha» so'zining vazifasi nima?",
+              a: "Avvalgi fikrga zid bo'lgan to'g'ri yondashuvni bog'lash",
+              w: ["Sabab-oqibat munosabatini bildirish", "Vaqt chegarasini ko'rsatish", "Miqdor oshishini ifodalash"],
+              e: "«Aksincha» — zidlovchi bog'lovchi vazifasida keladi."
+            }
+          ];
+          const it = pickOne(pool);
+          return { level: "Murakkab", topic: "O'qish savodxonligi (Reading)", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            {
+              q: "MATN: «Suv insoniyat uchun cheklangan tabiiy resursdir. Dunyo bo'ylab chuchuk suvning asosiy qismi qishloq xo'jaligida sug'orishga sarflanadi. Tomchilatib sug'orish texnologiyasi esa suv sarfini 40–60 foizgacha tejash imkonini beradi.»\n\nMatn asosida qaysi hukm TO'G'RI?",
+              a: "Tomchilatib sug'orish suvni sezilarli darajada tejaydi",
+              w: ["Chuchuk suv asosan sanoatda ishlatiladi", "Suv zaxiralari cheksiz hisoblanadi", "Tomchilatib sug'orish hosildorlikni yo'qotadi"],
+              e: "Matnda tomchilatib sug'orish suv sarfini 40–60% gacha tejashi ko'rsatilgan."
+            },
+            {
+              q: "MATN: «Kitobxonlik nafaqat so'z boyligini oshiradi, balki diqqatni jamlash va tanqidiy fikrlash ko'nikmasini ham rivojlantiradi. Qisqa va uzuq-yuluq ma'lumotlar o'qishdan farqli ravishda, badiiy asar mutolaasi xotirani mustahkamlaydi.»\n\nMatn muallifi qisqa ma'lumotlar va badiiy kitobni nima jihatdan solishtirmoqda?",
+              a: "Diqqat va xotiraga ko'rsatadigan ta'siri bo'yicha",
+              w: ["Narxi va bosma sifati bo'yicha", "Hajmi va mualliflari soni bo'yicha", "Nashr etilgan yili bo'yicha"],
+              e: "Solishtirish aynan kognitiv foyda — diqqat va xotira nuqtayi nazaridan olib borilgan."
+            }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "O'qish savodxonligi · Matn tahlili", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
         }
       ],
       "Tarix": [
@@ -2868,6 +3105,31 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             ],
             exp: `Tarixiy tahlil: ${item.ans}.`
           };
+        },
+        () => {
+          const pool = [
+            { q: "Buyuk Fransuz inqilobi nechanchi yilda boshlangan?", a: "1789-yil", w: ["1776-yil", "1799-yil", "1815-yil"], e: "1789-yil 14-iyulda Bastiliya qal'asi egallanishi bilan boshlangan." },
+            { q: "Ikkinchi jahon urushi qaysi yillar oralig'ida bo'lib o'tgan?", a: "1939–1945-yillar", w: ["1914–1918-yillar", "1941–1945-yillar", "1936–1943-yillar"], e: "II jahon urushi 1939-yil 1-sentabrda boshlanib, 1945-yil 2-sentabrda tugagan." },
+            { q: "Birlashgan Millatlar Tashkiloti (BMT) qachon tashkil etilgan?", a: "1945-yil", w: ["1941-yil", "1948-yil", "1955-yil"], e: "BMT Nizomi 1945-yil 24-oktabrda kuchga kirgan." },
+            { q: "Qadimgi Rimda respublika boshqaruvi qachon o'rnatilgan?", a: "Mil. avv. 509-yil", w: ["Mil. avv. 753-yil", "Mil. avv. 44-yil", "Mil. avv. 331-yil"], e: "Oxirgi podsho quvilgach, mil. avv. 509-yilda Rim respublikasi tuzilgan." },
+            { q: "Birinchi jahon urushi qaysi yillarda davom etgan?", a: "1914–1918-yillar", w: ["1912–1916-yillar", "1917–1921-yillar", "1904–1908-yillar"], e: "I jahon urushi 1914-yil 28-iyuldan 1918-yil 11-noyabrgacha davom etgan." },
+            { q: "AQSh Mustaqillik deklaratsiyasi nechanchi yilda qabul qilingan?", a: "1776-yil", w: ["1787-yil", "1789-yil", "1765-yil"], e: "1776-yil 4-iyulda Filadelfiyada qabul qilingan." },
+            { q: "1215-yilda Angliyada qaysi muhim hujjat imzolangan?", a: "Buyuk ozodlik xartiyasi (Magna Carta)", w: ["Vestfaliya tinchligi", "Huquqlar billi", "Nant edikti"], e: "Qirol Ioann 1215-yilda Magna Carta hujjatini imzolagan." }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Jahon tarixi · Muhim sanalar", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            { q: "O'zbekiston Respublikasi qachon BMT ga a'zo bo'lgan?", a: "1992-yil 2-mart", w: ["1991-yil 1-sentabr", "1992-yil 8-dekabr", "1993-yil 15-may"], e: "1992-yil 2-martda O'zbekiston BMTning teng huquqli a'zosiga aylandi." },
+            { q: "O'zbekistonning milliy valyutasi — so'm qachon muomalaga kiritilgan?", a: "1994-yil 1-iyul", w: ["1993-yil 15-noyabr", "1992-yil 10-dekabr", "1995-yil 1-yanvar"], e: "1994-yil 1-iyuldan milliy valyuta — so'm muomalaga kiritildi." },
+            { q: "O'zbekiston Respublikasining Davlat bayrog'i qachon qabul qilingan?", a: "1991-yil 18-noyabr", w: ["1992-yil 2-iyul", "1992-yil 10-dekabr", "1991-yil 31-avgust"], e: "Davlat bayrog'i to'g'risidagi qonun 1991-yil 18-noyabrda qabul qilingan." },
+            { q: "O'zbekiston Respublikasining Davlat gerbi qachon qabul qilingan?", a: "1992-yil 2-iyul", w: ["1991-yil 18-noyabr", "1992-yil 10-dekabr", "1992-yil 8-dekabr"], e: "Davlat gerbi 1992-yil 2-iyulda tasdiqlangan." },
+            { q: "O'zbekiston Respublikasining Davlat madhiyasi qachon tasdiqlangan?", a: "1992-yil 10-dekabr", w: ["1992-yil 8-dekabr", "1991-yil 18-noyabr", "1993-yil 2-sentabr"], e: "Davlat madhiyasi 1992-yil 10-dekabrda qabul qilingan." },
+            { q: "Yangi tahrirdagi O'zbekiston Respublikasi Konstitutsiyasi referendumda qachon qabul qilingan?", a: "2023-yil 30-aprel", w: ["2022-yil 8-dekabr", "2023-yil 1-may", "2024-yil 1-yanvar"], e: "Umumxalq referendumi 2023-yil 30-aprelda o'tkazilgan." }
+          ];
+          const it = pickOne(pool);
+          return { level: "Oddiy", topic: "Mustaqil O'zbekiston tarixi", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
         }
       ],
       "Fizika": [
@@ -2933,6 +3195,144 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             ans: `${eta}%`, wrong: [`${Math.round((q2 / q1) * 100)}%`, `${eta + 12}%`, `${Math.max(5, eta - 10)}%`],
             exp: `η = (Q₁ − Q₂)/Q₁ · 100% = ${q1 - q2}/${q1}·100% ≈ ${eta}%.`
           };
+        },
+        () => {
+          const m1 = randInt(2, 6), v1 = randInt(4, 12), m2 = randInt(2, 6);
+          const v = +((m1 * v1) / (m1 + m2)).toFixed(2);
+          return {
+            level: "Murakkab", topic: "Impulsning saqlanish qonuni",
+            text: `Massasi ${m1} kg jism ${v1} m/s tezlik bilan tinch turgan ${m2} kg jismga noelastik to'qnashdi. Ularning birgalikdagi tezligini (m/s) toping.`,
+            ans: `${v} m/s`,
+            wrong: [`${+(v1 / 2).toFixed(2)} m/s`, `${+((m1 * v1) / m2).toFixed(2)} m/s`, `${+(v + 1.5).toFixed(2)} m/s`],
+            exp: `Impuls saqlanadi: m₁v₁ = (m₁ + m₂)v ⇒ v = ${m1 * v1}/${m1 + m2} ≈ ${v} m/s.`
+          };
+        },
+        () => {
+          const rho = pickOne([1000, 800, 1200]), h = randInt(2, 15), g = 10;
+          const pKpa = +((rho * g * h) / 1000).toFixed(1);
+          return {
+            level: "Oddiy", topic: "Gidrostatika · Suyuqlik bosimi",
+            text: `Zichligi ${rho} kg/m³ bo'lgan suyuqlikning ${h} m chuqurligidagi gidrostatik bosimini (kPa) toping (g = 10 m/s²).`,
+            ans: `${pKpa} kPa`,
+            wrong: [`${+(pKpa * 10).toFixed(1)} kPa`, `${+(rho * h / 1000).toFixed(1)} kPa`, `${+(pKpa + 20).toFixed(1)} kPa`],
+            exp: `p = ρgh = ${rho}·10·${h} Pa = ${pKpa} kPa.`
+          };
+        },
+        () => {
+          const t1 = pickOne([27, 47, 77, 127]), v1 = randInt(2, 6), k = randInt(2, 3);
+          const T1 = t1 + 273;
+          const T2 = T1 * k;
+          const t2 = T2 - 273;
+          return {
+            level: "O'rta", topic: "Molekulyar fizika · Izobarik jarayon",
+            text: `Ideal gaz izobarik kengayib, hajmi ${v1} L dan ${v1 * k} L gacha oshdi. Boshlang'ich harorat ${t1}°C bo'lsa, oxirgi haroratni (°C) toping.`,
+            ans: `${t2}°C`,
+            wrong: [`${t1 * k}°C`, `${T2}°C`, `${t2 - 50}°C`],
+            exp: `Izobarik jarayonda V₁/T₁ = V₂/T₂. T₁ = ${T1} K ⇒ T₂ = ${T2} K = ${t2}°C.`
+          };
+        },
+        () => {
+          const d = pickOne([30, 40, 60]), f = pickOne([15, 20]);
+          const dd = d > f ? d : f + 15;
+          const invF = 1 / f - 1 / dd;
+          const img = +(1 / invF).toFixed(1);
+          return {
+            level: "Murakkab", topic: "Geometrik optika · Yig'uvchi linza",
+            text: `Fokus masofasi F = ${f} sm bo'lgan yig'uvchi linzadan buyum d = ${dd} sm masofada turibdi. Tasvirning linzadan masofasini f (sm) toping.`,
+            ans: `${img} sm`,
+            wrong: [`${dd - f} sm`, `${dd + f} sm`, `${+(img * 2).toFixed(1)} sm`],
+            exp: `1/F = 1/d + 1/f ⇒ 1/f = 1/${f} − 1/${dd} ⇒ f ≈ ${img} sm.`
+          };
+        },
+        () => {
+          const v = pickOne([10, 12, 16, 20]);
+          const t1 = randInt(2, 4), t2 = randInt(3, 6), t3 = randInt(2, 4);
+          const s = +(0.5 * v * t1 + v * t2 + 0.5 * v * t3).toFixed(1);
+          const tAll = t1 + t2 + t3;
+          const xScale = 240 / tAll;
+          const p0 = `42,155`;
+          const p1 = `${(42 + t1 * xScale).toFixed(1)},45`;
+          const p2 = `${(42 + (t1 + t2) * xScale).toFixed(1)},45`;
+          const p3 = `${(42 + tAll * xScale).toFixed(1)},155`;
+          const svg = `<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="200" rx="12" fill="#f8fafc"/>
+            <polygon points="${p0} ${p1} ${p2} ${p3}" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="2.5"/>
+            <line x1="42" y1="155" x2="296" y2="155" stroke="#475569" stroke-width="1.5"/>
+            <line x1="42" y1="25" x2="42" y2="155" stroke="#475569" stroke-width="1.5"/>
+            <text x="12" y="49" font-size="11" font-weight="bold" fill="#0f172a">${v}</text>
+            <text x="10" y="22" font-size="10" fill="#475569">v (m/s)</text>
+            <text x="292" y="170" font-size="10" fill="#475569">t (s)</text>
+            <text x="${(42 + t1 * xScale).toFixed(1)}" y="172" text-anchor="middle" font-size="10" fill="#0f172a">${t1}</text>
+            <text x="${(42 + (t1 + t2) * xScale).toFixed(1)}" y="172" text-anchor="middle" font-size="10" fill="#0f172a">${t1 + t2}</text>
+            <text x="${(42 + tAll * xScale).toFixed(1)}" y="172" text-anchor="middle" font-size="10" fill="#0f172a">${tAll}</text>
+            <text x="160" y="112" text-anchor="middle" font-size="11" font-weight="bold" fill="#1e3a8a">S = trapetsiya yuzi</text>
+          </svg>`;
+          return {
+            level: "Murakkab", topic: "Kinematika · v(t) grafik tahlili",
+            text: `Rasmdagi tezlik-vaqt v(t) grafigiga ko'ra jism ${tAll} s davomida bosib o'tgan umumiy yo'lni (m) toping.`,
+            svg,
+            ans: `${s} m`,
+            wrong: [`${v * tAll} m`, `${v * t2} m`, `${+(s + v).toFixed(1)} m`],
+            exp: `Yo'l = grafik ostidagi trapetsiya yuzi: S = (${tAll} + ${t2}) / 2 · ${v} = ${s} m.`
+          };
+        },
+        () => {
+          const r1 = pickOne([2, 3, 4, 5]);
+          const r2 = pickOne([6, 12]), r3 = pickOne([6, 12]);
+          const rPar = (r2 * r3) / (r2 + r3);
+          const rTot = r1 + rPar;
+          const u = rTot * pickOne([2, 3, 4]);
+          const iTot = +(u / rTot).toFixed(2);
+          const svg = `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="180" rx="12" fill="#f8fafc"/>
+            <line x1="30" y1="90" x2="75" y2="90" stroke="#0f172a" stroke-width="2"/>
+            <rect x="75" y="76" width="52" height="28" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="2"/>
+            <text x="101" y="94" text-anchor="middle" font-size="11" font-weight="bold">R₁=${r1}Ω</text>
+            <line x1="127" y1="90" x2="155" y2="90" stroke="#0f172a" stroke-width="2"/>
+            <line x1="155" y1="50" x2="155" y2="130" stroke="#0f172a" stroke-width="2"/>
+            <line x1="155" y1="50" x2="180" y2="50" stroke="#0f172a" stroke-width="2"/>
+            <rect x="180" y="36" width="60" height="28" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+            <text x="210" y="54" text-anchor="middle" font-size="10.5" font-weight="bold">R₂=${r2}Ω</text>
+            <line x1="240" y1="50" x2="265" y2="50" stroke="#0f172a" stroke-width="2"/>
+            <line x1="155" y1="130" x2="180" y2="130" stroke="#0f172a" stroke-width="2"/>
+            <rect x="180" y="116" width="60" height="28" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+            <text x="210" y="134" text-anchor="middle" font-size="10.5" font-weight="bold">R₃=${r3}Ω</text>
+            <line x1="240" y1="130" x2="265" y2="130" stroke="#0f172a" stroke-width="2"/>
+            <line x1="265" y1="50" x2="265" y2="130" stroke="#0f172a" stroke-width="2"/>
+            <line x1="265" y1="90" x2="295" y2="90" stroke="#0f172a" stroke-width="2"/>
+            <text x="160" y="166" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#dc2626">U = ${u} V</text>
+          </svg>`;
+          return {
+            level: "Murakkab", topic: "Elektr zanjiri sxemasi · Aralash ulanish",
+            text: `Sxemada R₁ = ${r1} Ω ketma-ket, R₂ = ${r2} Ω va R₃ = ${r3} Ω esa parallel ulangan. Zanjirga U = ${u} V kuchlanish berilsa, umumiy tok kuchini I (A) toping.`,
+            svg,
+            ans: `${iTot} A`,
+            wrong: [`${+(u / (r1 + r2 + r3)).toFixed(2)} A`, `${+(iTot + 1).toFixed(2)} A`, `${+(u / r1).toFixed(2)} A`],
+            exp: `R₂₃ = (${r2}·${r3})/(${r2}+${r3}) = ${rPar} Ω. R_um = ${r1} + ${rPar} = ${rTot} Ω. I = ${u}/${rTot} = ${iTot} A.`
+          };
+        },
+        () => {
+          const m1 = randInt(3, 12), d1 = randInt(2, 6), d2 = pickOne([2, 3, 4]);
+          const m2 = +((m1 * d1) / d2).toFixed(1);
+          const svg = `<svg viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="150" rx="12" fill="#f8fafc"/>
+            <line x1="40" y1="88" x2="280" y2="88" stroke="#334155" stroke-width="6" stroke-linecap="round"/>
+            <polygon points="160,91 144,125 176,125" fill="#d97706" stroke="#92400e" stroke-width="1.5"/>
+            <rect x="52" y="50" width="44" height="35" rx="5" fill="#2563eb"/>
+            <text x="74" y="72" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">${m1} kg</text>
+            <rect x="224" y="50" width="44" height="35" rx="5" fill="#dc2626"/>
+            <text x="246" y="72" text-anchor="middle" font-size="11" fill="#fff" font-weight="bold">m₂=?</text>
+            <text x="115" y="108" text-anchor="middle" font-size="10.5" fill="#1e3a8a" font-weight="bold">d₁ = ${d1} m</text>
+            <text x="205" y="108" text-anchor="middle" font-size="10.5" fill="#991b1b" font-weight="bold">d₂ = ${d2} m</text>
+          </svg>`;
+          return {
+            level: "O'rta", topic: "Statika · Richag muvozanati (SVG)",
+            text: `Chizmadagi vaznsiz richag muvozanatda turibdi. Chap tomonda m₁ = ${m1} kg yuk tayanchdan d₁ = ${d1} m masofada. O'ng tomondan d₂ = ${d2} m masofaga qanday m₂ (kg) yuk osish kerak?`,
+            svg,
+            ans: `${m2} kg`,
+            wrong: [`${+((m1 * d2) / d1).toFixed(1)} kg`, `${m1} kg`, `${+(m2 + 2).toFixed(1)} kg`],
+            exp: `Momentlar qoidasi: m₁·d₁ = m₂·d₂ ⇒ m₂ = (${m1}·${d1})/${d2} = ${m2} kg.`
+          };
         }
       ],
       "Kimyo": [
@@ -2978,6 +3378,105 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             ans: `${dH2}`, wrong: [`${mr * 2}`, `${+(mr / 29).toFixed(1)}`, `${+(dH2 + 4).toFixed(1)}`],
             exp: `D(H₂) = M(gaz) / M(H₂) = ${mr} / 2 = ${dH2}.`
           };
+        },
+        () => {
+          const mol = pickOne([0.25, 0.5, 1.5, 2, 2.5, 3, 4]);
+          const vol = +(mol * 22.4).toFixed(1);
+          return {
+            level: "Oddiy", topic: "Avogadro qonuni · Gaz hajmi",
+            text: `Normal sharoitda (n.sh.) ${mol} mol CO₂ gazi qancha hajm (litr) egallaydi?`,
+            ans: `${vol} L`,
+            wrong: [`${+(mol * 44).toFixed(1)} L`, `${+(mol * 11.2).toFixed(1)} L`, `${+(vol + 11.2).toFixed(1)} L`],
+            exp: `n.sh.da 1 mol gaz 22.4 L hajm egallaydi: V = ${mol} · 22.4 = ${vol} L.`
+          };
+        },
+        () => {
+          const mol = pickOne([0.2, 0.4, 0.5, 1, 1.5, 2]), volL = pickOne([0.5, 1, 2]);
+          const cm = +(mol / volL).toFixed(2);
+          return {
+            level: "O'rta", topic: "Eritmalar · Molyar konsentratsiya",
+            text: `Hajmi ${volL} L bo'lgan eritmada ${mol} mol NaOH eritilgan. Eritmaning molyar konsentratsiyasini (mol/L) toping.`,
+            ans: `${cm} mol/L`,
+            wrong: [`${+(mol * volL).toFixed(2)} mol/L`, `${+(cm + 0.5).toFixed(2)} mol/L`, `${+(cm * 2).toFixed(2)} mol/L`],
+            exp: `Cₘ = ν / V = ${mol} / ${volL} = ${cm} mol/L.`
+          };
+        },
+        () => {
+          const theor = randInt(40, 120), eta = pickOne([60, 70, 75, 80, 85, 90]);
+          const prac = +((theor * eta) / 100).toFixed(1);
+          return {
+            level: "Murakkab", topic: "Reaksiya unumi",
+            text: `Nazariy jihatdan ${theor} g mahsulot olinishi kerak edi, ammo reaksiya unumi ${eta}% ni tashkil etdi. Amalda olingan mahsulot massasini (g) toping.`,
+            ans: `${prac} g`,
+            wrong: [`${+((theor * 100) / eta).toFixed(1)} g`, `${theor - eta} g`, `${+(prac + 10).toFixed(1)} g`],
+            exp: `m_amaliy = m_nazariy · η / 100% = ${theor} · ${eta}/100 = ${prac} g.`
+          };
+        },
+        () => {
+          const pool = [
+            { q: "KMnO₄ birikmasida marganes (Mn) ning oksidlanish darajasi necha?", a: "+7", w: ["+4", "+6", "+2"], e: "K(+1), O(−2)×4=−8 ⇒ +1 + x − 8 = 0 ⇒ x = +7." },
+            { q: "H₂SO₄ da oltingugurt (S) ning oksidlanish darajasini aniqlang.", a: "+6", w: ["+4", "−2", "+2"], e: "2(+1) + x + 4(−2) = 0 ⇒ x = +6." },
+            { q: "HNO₃ da azot (N) ning oksidlanish darajasi nechaga teng?", a: "+5", w: ["+3", "+4", "−3"], e: "+1 + x + 3(−2) = 0 ⇒ x = +5." },
+            { q: "K₂Cr₂O₇ da xrom (Cr) ning oksidlanish darajasini toping.", a: "+6", w: ["+3", "+5", "+7"], e: "2(+1) + 2x + 7(−2) = 0 ⇒ 2x = 12 ⇒ x = +6." },
+            { q: "NH₃ molekulasida azot (N) ning oksidlanish darajasi qancha?", a: "−3", w: ["+3", "+5", "0"], e: "H(+1)×3 = +3 ⇒ N ning oksidlanish darajasi −3." },
+            { q: "Qaysi modda ishqoriy metall oksidi hisoblanadi?", a: "Na₂O", w: ["CO₂", "SO₃", "Al₂O₃"], e: "Na — ishqoriy metall, Na₂O esa asosli (ishqoriy) oksid." },
+            { q: "Amfoter oksidlar qatorini ko'rsating.", a: "Al₂O₃, ZnO", w: ["Na₂O, CaO", "CO₂, SO₂", "K₂O, BaO"], e: "Al₂O₃ va ZnO ham kislotalar, ham ishqorlar bilan reaksiyaga kirishadi." },
+            { q: "Qaysi kislota ikki asosli kuchli kislota?", a: "H₂SO₄", w: ["HCl", "HNO₃", "H₂CO₃"], e: "Sulfat kislota (H₂SO₄) ikkita H⁺ ion beruvchi kuchli kislota." }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Anorganik kimyo · Oksidlanish darajasi", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const nNaoh = pickOne([0.2, 0.4, 0.6, 0.8, 1.0, 1.2]);
+          const nH2so4 = +(nNaoh / 2).toFixed(2);
+          return {
+            level: "Murakkab", topic: "Neytrallanish reaksiyasi",
+            text: `2NaOH + H₂SO₄ → Na₂SO₄ + 2H₂O tenglama bo'yicha ${nNaoh} mol NaOH ni to'liq neytrallash uchun necha mol H₂SO₄ kerak?`,
+            ans: `${nH2so4} mol`,
+            wrong: [`${nNaoh} mol`, `${+(nNaoh * 2).toFixed(2)} mol`, `${+(nH2so4 + 0.3).toFixed(2)} mol`],
+            exp: `Koeffitsientlar nisbati NaOH : H₂SO₄ = 2 : 1, demak ν(H₂SO₄) = ${nNaoh}/2 = ${nH2so4} mol.`
+          };
+        },
+        () => {
+          const sample = pickOne([20, 40, 50, 80, 100]);
+          const purity = pickOne([65, 80, 90]);
+          // Zn (65 g/mol) + 2HCl -> ZnCl2 + H2 (22.4 L)
+          const pureZn = (sample * purity) / 100;
+          const molZn = pureZn / 65;
+          const volH2 = +(molZn * 22.4).toFixed(2);
+          return {
+            level: "Murakkab", topic: "Stexiometriya · Aralashmali metall + kislota",
+            text: `Tarkibida ${purity}% sof rux (Zn, M = 65 g/mol) bo'lgan ${sample} g texnik rux namunasi mo'l miqdordagi HCl bilan reaksiyaga kiritildi (Zn + 2HCl → ZnCl₂ + H₂↑). Ajralib chiqqan vodorod (H₂) hajmini (n.sh., litr) toping.`,
+            ans: `${volH2} L`,
+            wrong: [`${+((sample / 65) * 22.4).toFixed(2)} L`, `${+(volH2 * 2).toFixed(2)} L`, `${+(volH2 + 3.2).toFixed(2)} L`],
+            exp: `1) m(Zn) = ${sample}·${purity}/100 = ${pureZn} g. 2) ν(Zn) = ${pureZn}/65 ≈ ${molZn.toFixed(3)} mol. 3) V(H₂) = ν·22.4 ≈ ${volH2} L.`
+          };
+        },
+        () => {
+          const m1 = pickOne([100, 150, 200, 250]);
+          const w1 = pickOne([20, 25, 30, 40]);
+          const mWater = pickOne([50, 100, 150]);
+          const salt = (m1 * w1) / 100;
+          const w2 = +((salt / (m1 + mWater)) * 100).toFixed(1);
+          return {
+            level: "Murakkab", topic: "Eritmalar · Suyultirish (2-bosqichli)",
+            text: `${m1} g ${w1}% li tuz eritmasiga ${mWater} g toza suv qo'shildi. Hosil bo'lgan yangi eritmadagi tuzning massa ulushini (%) toping.`,
+            ans: `${w2}%`,
+            wrong: [`${w1}%`, `${+(w2 + 4.5).toFixed(1)}%`, `${+(w1 - 5).toFixed(1)}%`],
+            exp: `1) Tuz massasi = ${m1}·${w1}/100 = ${salt} g. 2) Yangi eritma massasi = ${m1} + ${mWater} = ${m1 + mWater} g. 3) ω₂ = ${salt}/${m1 + mWater}·100% ≈ ${w2}%.`
+          };
+        },
+        () => {
+          const mol = pickOne([0.5, 1.5, 2, 2.5, 3]);
+          const dH = pickOne([394, 286, 890]);
+          const q = +(mol * dH).toFixed(1);
+          return {
+            level: "O'rta", topic: "Termokimyo · Reaksiya issiqlik effekti",
+            text: `1 mol modda to'liq yonganda ${dH} kJ issiqlik ajraladi (ΔH = −${dH} kJ/mol). ${mol} mol shu modda yonganda qancha issiqlik (kJ) ajraladi?`,
+            ans: `${q} kJ`,
+            wrong: [`${+(dH / mol).toFixed(1)} kJ`, `${+(q + dH).toFixed(1)} kJ`, `${+(q * 2).toFixed(1)} kJ`],
+            exp: `Q = ν · |ΔH| = ${mol} · ${dH} = ${q} kJ.`
+          };
         }
       ],
       "Biologiya": [
@@ -3018,6 +3517,128 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             text: `Polipeptid zanjiri ${aa} ta aminokislotadan iborat bo'lsa, uni kodlovchi qo'sh zanjirli DNK qismidagi jami nukleotidlar sonini toping.`,
             ans: `${dnaNuc} ta`, wrong: [`${aa * 3} ta`, `${aa} ta`, `${aa * 2} ta`],
             exp: `i-RNK da ${aa}·3 ta, qo'sh zanjirli DNK da esa ikki baravar ko'p: ${aa}·6 = ${dnaNuc} ta.`
+          };
+        },
+        () => {
+          const aPct = randInt(14, 34);
+          const gPct = 50 - aPct;
+          return {
+            level: "Murakkab", topic: "Molekulyar biologiya · Chargaff qoidasi",
+            text: `Ikki zanjirli DNK molekulasida adenin (A) nukleotidlarining ulushi ${aPct}% ni tashkil etsa, guanin (G) ning ulushi qancha (%) bo'ladi?`,
+            ans: `${gPct}%`,
+            wrong: [`${aPct}%`, `${100 - aPct}%`, `${Math.max(5, 50 - aPct * 2)}%`],
+            exp: `Chargaff qoidasiga ko'ra A = T va G = C, shuning uchun A + G = 50% ⇒ G = 50% − ${aPct}% = ${gPct}%.`
+          };
+        },
+        () => {
+          const aa = randInt(60, 250);
+          const codons = aa;
+          const nucl = aa * 3;
+          return {
+            level: "Murakkab", topic: "Oqsil biosintezi",
+            text: `Polipeptid zanjiri ${aa} ta aminokislotadan iborat. Uni kodlovchi i-RNK qismida (stop-kodonni hisobga olmaganda) nechta nukleotid bo'ladi?`,
+            ans: `${nucl} ta`,
+            wrong: [`${aa * 6} ta`, `${aa * 2} ta`, `${aa + 3} ta`],
+            exp: `1 ta aminokislota 1 ta kodon (3 ta nukleotid) bilan kodlanadi: ${aa} · 3 = ${nucl} ta.`
+          };
+        },
+        () => {
+          const e0 = pickOne([1000, 2000, 5000, 10000, 20000]);
+          const e2 = e0 / 100;
+          return {
+            level: "O'rta", topic: "Ekologiya · 10% qoidasi",
+            text: `Oziq zanjirida produtsentlar (o'simliklar) ${e0} kJ energiya to'plagan. Ikkinchi tartibli konsument (yirtqich) ga 10% qoidasiga ko'ra qancha energiya o'tadi?`,
+            ans: `${e2} kJ`,
+            wrong: [`${e0 / 10} kJ`, `${e0 / 1000} kJ`, `${e0 / 20} kJ`],
+            exp: `Produtsent → 1-konsument (${e0 / 10} kJ) → 2-konsument (${e2} kJ).`
+          };
+        },
+        () => {
+          const pool = [
+            { q: "Monogibrid chatishtirishda (Aa × Aa) F₂ avlodda genotip bo'yicha ajralish nisbati qanday?", a: "1 : 2 : 1", w: ["3 : 1", "9 : 3 : 3 : 1", "1 : 1"], e: "Aa × Aa → 1 AA : 2 Aa : 1 aa." },
+            { q: "Monogibrid to'liq dominantlikda (Aa × Aa) F₂ avlodda fenotip bo'yicha nisbat qanday?", a: "3 : 1", w: ["1 : 2 : 1", "1 : 1", "9 : 3 : 3 : 1"], e: "AA va Aa bir xil dominant belgi beradi: 3 dominant : 1 retsessiv." },
+            { q: "Digibrid mustaqil irsiylanishda (AaBb × AaBb) F₂ avlodda fenotip bo'yicha ajralish nisbati qanday?", a: "9 : 3 : 3 : 1", w: ["3 : 1", "1 : 2 : 1", "1 : 1 : 1 : 1"], e: "Mendelning uchinchi qonuniga ko'ra 9 : 3 : 3 : 1." },
+            { q: "Tahliliy chatishtirish (Aa × aa) da avlodlar nisbati qanday bo'ladi?", a: "1 : 1", w: ["3 : 1", "1 : 2 : 1", "2 : 1"], e: "Aa × aa → 50% Aa : 50% aa (1 : 1)." }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Genetika · Mendel qonunlari", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            { q: "Hujayraning «energetik stansiyasi» deb ataladigan organoid qaysi?", a: "Mitoxondriya", w: ["Ribosoma", "Golji majmuasi", "Lizosoma"], e: "Mitoxondriya ATF sintezining asosiy markazidir." },
+            { q: "Oqsil sintezi bevosita qaysi organoidda amalga oshadi?", a: "Ribosoma", w: ["Mitoxondriya", "Vakuola", "Sentriola"], e: "Ribosomalar i-RNK matritsasida oqsil sintezlaydi." },
+            { q: "O'simlik hujayrasida fotosintez qaysi organoidda kechadi?", a: "Xloroplast", w: ["Leykoplast", "Xromoplast", "Peroksisoma"], e: "Xloroplastlarda xlorofill pigmenti yordamida fotosintez boradi." },
+            { q: "Odam yuragi nechta kameradan iborat?", a: "4 ta", w: ["2 ta", "3 ta", "5 ta"], e: "Sutemizuvchilar va qushlarda yurak 2 bo'lmacha va 2 qorinchadan iborat." },
+            { q: "Qonning qaysi shaklli elementi kislorod tashish vazifasini bajaradi?", a: "Eritrotsit", w: ["Leykotsit", "Trombotsit", "Limfotsit"], e: "Eritrotsitlar tarkibidagi gemoglobin O₂ ni to'qimalarga tashiydi." },
+            { q: "Qon ivishida asosiy rol o'ynaydigan qon hujayralari (plastinkalari) nima?", a: "Trombotsitlar", w: ["Eritrotsitlar", "Leykotsitlar", "Neytrofillar"], e: "Trombotsitlar shikastlangan joyda tromb hosil qiladi." },
+            { q: "Odam organizmida insulin gormonini qaysi bez ishlab chiqaradi?", a: "Oshqozon osti bezi", w: ["Qalqonsimon bez", "Buyrak usti bezi", "Gipofiz"], e: "Oshqozon osti bezidagi Langergans orolchalari insulin ajratadi." },
+            { q: "DNK ning qaysi azotli asosi RNK tarkibida uchramaydi?", a: "Timin (T)", w: ["Adenin (A)", "Guanin (G)", "Sitozin (C)"], e: "RNK da timin (T) o'rnida uratsil (U) bo'ladi." }
+          ];
+          const it = pickOne(pool);
+          return { level: "Oddiy", topic: "Hujayra va odam anatomiyasi", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const total = pickOne([400, 600, 800, 1000, 1200]);
+          const aPct = pickOne([15, 20, 25, 30]);
+          const aCount = (total * aPct) / 100;
+          const gCount = (total / 2) - aCount;
+          const hBonds = aCount * 2 + gCount * 3;
+          return {
+            level: "Murakkab", topic: "DNK · Chargaff + vodorod bog'lari (2-bosqichli)",
+            text: `Jami ${total} ta nukleotiddan iborat ikki zanjirli DNK fragmentida adenin (A) ulushi ${aPct}% ni tashkil qiladi. Ushbu DNK dagi jami vodorod bog'lari sonini toping (A=T orasida 2 ta, G≡C orasida 3 ta).`,
+            ans: `${hBonds} ta`,
+            wrong: [`${total} ta`, `${aCount * 2 + gCount * 2} ta`, `${hBonds + 50} ta`],
+            exp: `A = T = ${aCount} ta, G = C = ${gCount} ta. Vodorod bog'lari = 2·${aCount} + 3·${gCount} = ${hBonds} ta.`
+          };
+        },
+        () => {
+          const svg = `<svg viewBox="0 0 320 190" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="190" rx="12" fill="#f8fafc"/>
+            <text x="160" y="22" text-anchor="middle" font-size="11.5" font-weight="bold" fill="#1e3a8a">Pennet katagi: Aa × Aa</text>
+            <g font-size="12" font-weight="bold" text-anchor="middle">
+              <text x="125" y="48" fill="#334155">A</text>
+              <text x="205" y="48" fill="#334155">a</text>
+              <text x="68" y="88" fill="#334155">A</text>
+              <text x="68" y="142" fill="#334155">a</text>
+              <rect x="85" y="58" width="80" height="52" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+              <text x="125" y="89" fill="#1e3a8a">AA</text>
+              <rect x="165" y="58" width="80" height="52" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+              <text x="205" y="89" fill="#92400e">Aa</text>
+              <rect x="85" y="110" width="80" height="52" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+              <text x="125" y="141" fill="#92400e">Aa</text>
+              <rect x="165" y="110" width="80" height="52" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+              <text x="205" y="141" fill="#991b1b">?</text>
+            </g>
+          </svg>`;
+          const pool = [
+            { q: "Chizmadagi Pennet katagiga (Aa × Aa) ko'ra noma'lum katak genotipi va retsessiv fenotip ulushini (%) toping.", a: "aa (25%)", w: ["Aa (50%)", "AA (25%)", "aa (50%)"], e: "4 ta teng ehtimolli kombinatsiyadan 1 tasi aa — ya'ni 25%." },
+            { q: "Chizmadagi Pennet katagiga ko'ra geterozigota (Aa) avlodlarning foiz ulushi qancha?", a: "50%", w: ["25%", "75%", "100%"], e: "4 ta katakdan 2 tasi Aa (geterozigota) = 50%." },
+            { q: "Chizmadagi chatishtirishda dominant belgi namoyon bo'ladigan avlodlar ulushi (%) qancha?", a: "75%", w: ["25%", "50%", "100%"], e: "AA + Aa + Aa = 3/4 = 75%." }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Genetika · Pennet katagi tahlili (SVG)", text: it.q, svg, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pred = pickOne([2, 5, 8, 12, 20]); // kg
+          const prod = pred * 1000;
+          const svg = `<svg viewBox="0 0 320 190" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="190" rx="12" fill="#f8fafc"/>
+            <polygon points="160,24 128,62 192,62" fill="#dc2626"/>
+            <text x="160" y="54" text-anchor="middle" font-size="9.5" fill="#fff" font-weight="bold">${pred} kg</text>
+            <polygon points="122,66 198,66 226,104 94,104" fill="#f59e0b"/>
+            <text x="160" y="89" text-anchor="middle" font-size="9.5" fill="#fff" font-weight="bold">2-konsument</text>
+            <polygon points="88,108 232,108 260,146 60,146" fill="#2563eb"/>
+            <text x="160" y="131" text-anchor="middle" font-size="9.5" fill="#fff" font-weight="bold">1-konsument</text>
+            <polygon points="54,150 266,150 294,180 26,180" fill="#16a34a"/>
+            <text x="160" y="169" text-anchor="middle" font-size="10" fill="#fff" font-weight="bold">Produtsent = ? kg</text>
+          </svg>`;
+          return {
+            level: "Murakkab", topic: "Ekologiya · Biomassa piramidasi (SVG)",
+            text: `Rasmdagi 4 pog'onali oziq piramidasida eng yuqori yirtqichning massasi ${pred} kg. 10% qoidasiga ko'ra uni boqish uchun qancha produtsent (o'simlik) biomassasi (kg) zarur?`,
+            svg,
+            ans: `${prod} kg`,
+            wrong: [`${pred * 100} kg`, `${pred * 10} kg`, `${pred * 10000} kg`],
+            exp: `Har bir pog'onada massa 10 marta kamayadi (3 marta o'tish): ${pred} × 10 × 10 × 10 = ${prod} kg.`
           };
         }
       ],
@@ -3105,6 +3726,70 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             ans: item.ans, wrong: item.wrong,
             exp: `"${item.ans}" fits the context: "${item.ctx.replace('___', item.ans)}".`
           };
+        },
+        () => {
+          const pool = [
+            { q: "If I ___ harder last year, I would have passed the exam with a high score.", a: "had studied", w: ["studied", "would study", "have studied"], e: "Third Conditional: If + Past Perfect (had studied), would have + V3." },
+            { q: "If she ___ enough money, she would buy a new laptop for university.", a: "had", w: ["has", "have", "would have"], e: "Second Conditional: If + Past Simple (had), would + V1." },
+            { q: "The new school building ___ by the local construction team next month.", a: "will be finished", w: ["will finish", "is finishing", "finished"], e: "Future Simple Passive: will be + V3." },
+            { q: "Unless it ___ tomorrow, we will hold the football match outdoors.", a: "rains", w: ["will rain", "don't rain", "rained"], e: "First Conditional: after 'unless', use Present Simple (rains)." },
+            { q: "This book ___ into more than twenty languages since 2015.", a: "has been translated", w: ["translated", "was translating", "is translated"], e: "Present Perfect Passive with 'since': has been + V3." }
+          ];
+          const it = pickOne(pool);
+          return { level: "Murakkab", topic: "Ingliz tili · Conditionals & Passive", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            { q: "Please ___ your shoes before entering the laboratory.", a: "take off", w: ["put on", "give up", "turn down"], e: "'take off' — yechmoq (kiyim/oyoq kiyim)." },
+            { q: "She never ___ even when the math problems were very difficult.", a: "gave up", w: ["got up", "turned on", "looked after"], e: "'give up' — taslim bo'lmoq / tashlab qo'ymoq." },
+            { q: "Can you ___ my little brother while I go to the library?", a: "look after", w: ["look for", "look up", "look at"], e: "'look after' — g'amxo'rlik qilmoq, qarab turmoq." },
+            { q: "He is very good ___ solving logical puzzles quickly.", a: "at", w: ["in", "on", "for"], e: "Correct collocation: 'good at + V-ing / noun'." },
+            { q: "We are really looking forward ___ meeting our new teacher.", a: "to", w: ["at", "for", "with"], e: "'look forward to + V-ing' — intizorlik bilan kutmoq." }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Ingliz tili · Phrasal Verbs & Prepositions", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            {
+              q: "READING: «Solar energy has become one of the fastest-growing renewable sources in Central Asia. Because the region receives over 300 sunny days per year, large solar plants can significantly reduce reliance on fossil fuels while cutting carbon emissions.»\n\nWhat is the main reason Central Asia is well suited for solar power?",
+              a: "It receives a very high number of sunny days annually",
+              w: ["It has no fossil fuels at all", "Solar panels cost nothing in the region", "It rains almost every week"],
+              e: "The passage states: 'Because the region receives over 300 sunny days per year'."
+            },
+            {
+              q: "READING: «Unlike memorizing isolated word lists, reading short authentic articles helps language learners understand how grammar and vocabulary work together in natural context. Over time, this habit dramatically improves both comprehension and writing speed.»\n\nWhat does the author recommend instead of memorizing isolated word lists?",
+              a: "Reading short authentic articles in context",
+              w: ["Skipping grammar completely", "Listening only to music", "Translating every single word into a notebook"],
+              e: "Directly stated: 'Unlike memorizing isolated word lists, reading short authentic articles helps...'."
+            },
+            {
+              q: "READING: «Many modern cities are expanding bicycle lanes to decrease traffic congestion. Studies show that when safe lanes exist, up to a third of commuters living within five kilometers choose cycling over driving.»\n\nAccording to the text, what encourages commuters to switch to cycling?",
+              a: "The availability of safe bicycle lanes",
+              w: ["Free car parking downtown", "Higher bus ticket prices", "Longer distances to work"],
+              e: "The text says: 'when safe lanes exist, up to a third of commuters... choose cycling'."
+            }
+          ];
+          const it = pickOne(pool);
+          return { level: "Murakkab", topic: "Ingliz tili · Reading Comprehension (B1–B2)", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            {
+              q: "READING: «Sleep plays a vital role in memory consolidation. Students who pull all-nighters before an exam often forget complex formulas, whereas those who sleep 7–8 hours recall information far more accurately.»\n\nThe word 'vital' in the passage is closest in meaning to:",
+              a: "Essential",
+              w: ["Optional", "Harmful", "Temporary"],
+              e: "'vital' means extremely important / essential."
+            },
+            {
+              q: "READING: «Although electronic books are convenient for travel, many readers still prefer printed editions because paper pages do not cause eye strain during long study sessions.»\n\nWhich statement is TRUE according to the passage?",
+              a: "Printed books are preferred by many for long study sessions",
+              w: ["Electronic books cannot be taken on trips", "Paper books are always cheaper", "Nobody reads printed books anymore"],
+              e: "The passage notes many still prefer printed editions to avoid eye strain."
+            }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Ingliz tili · Reading (Vocabulary & Detail)", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
         }
       ],
       "Geografiya": [
@@ -3127,6 +3812,108 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             text: `Tog' etagida harorat +${tBase}°C bo'lsa, ${hKm} km balandlikdagi cho'qqida taxminan necha °C bo'ladi (har 1 km da −6°C)?`,
             ans: `${tTop}°C`, wrong: [`${tBase + hKm * 6}°C`, `${tBase - hKm * 3}°C`, `${tTop + 5}°C`],
             exp: `Δt = ${hKm} · 6 = ${hKm * 6}°C ⇒ ${tBase} − ${hKm * 6} = ${tTop}°C.`
+          };
+        },
+        () => {
+          const scaleKm = pickOne([1, 2, 5, 10, 20, 25, 50]);
+          const cm = randInt(3, 14);
+          const dist = scaleKm * cm;
+          return {
+            level: "Oddiy", topic: "Xaritashunoslik · Masshtab",
+            text: `Xarita masshtabi 1:${scaleKm}00 000 ga teng (1 sm = ${scaleKm} km). Xaritada ikki shahar orasidagi masofa ${cm} sm bo'lsa, haqiqiy masofa necha km?`,
+            ans: `${dist} km`,
+            wrong: [`${dist + scaleKm * 2} km`, `${+(dist / 2).toFixed(1)} km`, `${cm * 10} km`],
+            exp: `Haqiqiy masofa = ${cm} sm · ${scaleKm} km/sm = ${dist} km.`
+          };
+        },
+        () => {
+          const tBase = randInt(16, 34);
+          const hKm = pickOne([1, 1.5, 2, 2.5, 3, 4, 5]);
+          const drop = hKm * 6;
+          const tTop = +(tBase - drop).toFixed(1);
+          return {
+            level: "O'rta", topic: "Atmosfera · Harorat gradienti",
+            text: `Tog' etagida havo harorati +${tBase}°C ga teng. Agar har 1000 m ko'tarilganda harorat 6°C ga pasaysa, ${hKm * 1000} m balandlikda harorat necha °C bo'ladi?`,
+            ans: `${tTop >= 0 ? "+" : ""}${tTop}°C`,
+            wrong: [`+${tBase + drop}°C`, `${+(tTop + 4).toFixed(1)}°C`, `${+(tTop - 6).toFixed(1)}°C`],
+            exp: `Δt = ${hKm} · 6 = ${drop}°C. Yuqorida: ${tBase} − ${drop} = ${tTop}°C.`
+          };
+        },
+        () => {
+          const lonDiff = pickOne([15, 30, 45, 60, 75, 90, 105, 120]);
+          const hours = lonDiff / 15;
+          return {
+            level: "Murakkab", topic: "Vaqt mintaqalari",
+            text: `Ikki punkt orasidagi geografik uzunlik farqi ${lonDiff}° ni tashkil etadi. Ularning mahalliy vaqtlari o'rtasidagi farq necha soat?`,
+            ans: `${hours} soat`,
+            wrong: [`${hours + 1} soat`, `${+(lonDiff / 10).toFixed(1)} soat`, `${hours * 2} soat`],
+            exp: `Yer 1 soatda 15° aylanadi: ${lonDiff}° / 15° = ${hours} soat.`
+          };
+        },
+        () => {
+          const pop = randInt(40, 240) * 1000;
+          const area = pickOne([1000, 2000, 4000, 5000]);
+          const density = +(pop / area).toFixed(1);
+          return {
+            level: "O'rta", topic: "Aholi geografiyasi · Zichlik",
+            text: `Hududning maydoni ${area} km², aholisi esa ${pop.toLocaleString("en-US")} kishi. Aholi zichligini (kishi/km²) toping.`,
+            ans: `${density} kishi/km²`,
+            wrong: [`${+(density * 2).toFixed(1)} kishi/km²`, `${+(density / 2).toFixed(1)} kishi/km²`, `${+(density + 15).toFixed(1)} kishi/km²`],
+            exp: `Zichlik = Aholi / Maydon = ${pop} / ${area} = ${density} kishi/km².`
+          };
+        },
+        () => {
+          const pool = [
+            { q: "O'zbekistonning eng uzun daryosi qaysi?", a: "Sirdaryo", w: ["Amudaryo", "Zarafshon", "Qashqadaryo"], e: "Sirdaryo umumiy uzunligi bo'yicha O'zbekiston va Markaziy Osiyodagi eng uzun daryo." },
+            { q: "O'zbekistonning eng yirik cho'li qaysi?", a: "Qizilqum", w: ["Qoraqum", "Mirzacho'l", "Ustyurt"], e: "Qizilqum cho'li mamlakat shimoli-g'arbida keng maydonni egallaydi." },
+            { q: "O'zbekistonning eng baland nuqtasi (4643 m) qaysi cho'qqi?", a: "Hazrat Sulton", w: ["Chimyon", "Beshqozon", "Oqtosh"], e: "Hazrat Sulton cho'qqisi Hisor tizmasida joylashgan." },
+            { q: "Navoiy viloyati ma'muriy maydoni jihatidan O'zbekistonda nechanchi o'rinda turadi?", a: "1-o'rinda", w: ["2-o'rinda", "3-o'rinda", "5-o'rinda"], e: "Navoiy viloyati maydoni bo'yicha O'zbekistonning eng katta viloyati." },
+            { q: "O'zbekiston nechta davlat bilan chegaradosh?", a: "5 ta", w: ["4 ta", "6 ta", "7 ta"], e: "Qozog'iston, Qirg'iziston, Tojikiston, Afg'oniston va Turkmaniston bilan." },
+            { q: "Qaysi daryo Farg'ona vodiysidan oqib o'tadi?", a: "Sirdaryo", w: ["Zarafshon", "Surxondaryo", "Chirchiq"], e: "Sirdaryo Norin va Qoradaryoning qo'shilishidan Farg'ona vodiysida hosil bo'ladi." },
+            { q: "O'zbekistondagi eng yirik tabiiy-texnogen ko'l qaysi?", a: "Aydarko'l", w: ["Tuzkon", "Sariqamish", "Sudochye"], e: "Aydar-Arnasoy ko'llar tizimi tarkibidagi Aydarko'l mamlakatning eng katta ko'lidir." }
+          ];
+          const it = pickOne(pool);
+          return { level: "Oddiy", topic: "O'zbekiston tabiiy geografiyasi", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            { q: "Yer yuzidagi eng chuqur botiq (Mariana chuqurligi) qaysi okeanda joylashgan?", a: "Tinch okeani", w: ["Atlantika okeani", "Hind okeani", "Shimoliy Muz okeani"], e: "Mariana chuqurligi Tinch okeanining g'arbiy qismida (~11 022 m)." },
+            { q: "Dunyodagi eng baland tog' cho'qqisi (Jomolungma / Everest) qaysi tog' tizmasida?", a: "Himolay", w: ["And", "Alp", "Pomir"], e: "Everest (8848 m) Himolay tog'larida joylashgan." },
+            { q: "Aholisi bo'yicha eng katta materik qaysi?", a: "Yevrosiyo", w: ["Afrika", "Shimoliy Amerika", "Janubiy Amerika"], e: "Yevrosiyoda dunyo aholisining 70% dan ortig'i yashaydi." },
+            { q: "Dunyodagi eng katta orol qaysi?", a: "Grenlandiya", w: ["Madagaskar", "Borneo", "Islandiya"], e: "Grenlandiya — Shimoliy Amerika qit'asiga tegishli eng katta orol." },
+            { q: "Qaysi davlat poytaxti Ottava?", a: "Kanada", w: ["Avstraliya", "Braziliya", "Shveysariya"], e: "Kanadaning poytaxti — Ottava." },
+            { q: "Dunyodagi eng uzun tog' tizmasi (quruqlikda) qaysi?", a: "And tog'lari", w: ["Himolay", "Ural", "Alp"], e: "Janubiy Amerikadagi And tog'lari ~7000 km ga cho'zilgan." },
+            { q: "Ekvator chizig'i qaysi materikni deyarli o'rtasidan kesib o'tadi?", a: "Afrika", w: ["Yevrosiyo", "Avstraliya", "Shimoliy Amerika"], e: "Ekvator Afrikani Shimoliy va Janubiy yarim sharlarga deyarli teng bo'ladi." }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Jahon geografiyasi", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const seasons = ["Qish", "Bahor", "Yoz", "Kuz"];
+          const tMin = randInt(-6, 4);
+          const tMax = randInt(24, 38);
+          const temps = [tMin, Math.round((tMin + tMax) / 2) - 2, tMax, Math.round((tMin + tMax) / 2)];
+          const amp = tMax - tMin;
+          const pts = temps.map((t, i) => `${68 + i * 62},${125 - (t + 10) * 2}`).join(" ");
+          const labels = seasons.map((s, i) =>
+            `<circle cx="${68 + i * 62}" cy="${125 - (temps[i] + 10) * 2}" r="4" fill="#dc2626"/>
+             <text x="${68 + i * 62}" y="${115 - (temps[i] + 10) * 2}" text-anchor="middle" font-size="10" font-weight="bold" fill="#991b1b">${temps[i]}°C</text>
+             <text x="${68 + i * 62}" y="170" text-anchor="middle" font-size="10.5" fill="#334155">${s}</text>`
+          ).join("");
+          const svg = `<svg viewBox="0 0 320 190" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="320" height="190" rx="12" fill="#f8fafc"/>
+            <line x1="36" y1="150" x2="292" y2="150" stroke="#64748b" stroke-width="1.5"/>
+            <polyline fill="none" stroke="#dc2626" stroke-width="2.5" points="${pts}"/>
+            ${labels}
+            <text x="160" y="20" text-anchor="middle" font-size="11" font-weight="bold" fill="#1e3a8a">Yillik harorat grafigi (°C)</text>
+          </svg>`;
+          return {
+            level: "O'rta", topic: "Iqlimshunoslik · Harorat amplitudasi (SVG)",
+            text: `Grafikda hududning fasllar bo'yicha o'rtacha havo harorati ko'rsatilgan. Yillik harorat amplitudasini (°C) toping.`,
+            svg,
+            ans: `${amp}°C`,
+            wrong: [`${tMax + tMin}°C`, `${Math.round(amp / 2)}°C`, `${amp + 5}°C`],
+            exp: `Amplituda = eng yuqori − eng past harorat = ${tMax} − (${tMin}) = ${amp}°C.`
           };
         }
       ],
@@ -3159,6 +3946,63 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             text: `A = ${a}, B = ${b}, C = ${c} bo'lsa, (A AND B) OR (NOT C) ifodaning qiymatini toping.`,
             ans: `${res}`, wrong: [`${res ? 0 : 1}`, "2", "aniqlanmaydi"],
             exp: `(${a} AND ${b}) = ${a && b}, NOT ${c} = ${c ? 0 : 1} ⇒ natija ${res}.`
+          };
+        },
+        () => {
+          const dec = randInt(19, 63);
+          const bin = dec.toString(2);
+          return {
+            level: "Oddiy", topic: "Sanoq sistemalari · Ikkilik",
+            text: `O'nlik sanoq sistemasidagi ${dec}₁₀ sonini ikkilik sanoq sistemasiga o'tkazing.`,
+            ans: `${bin}₂`,
+            wrong: [`${(dec + 1).toString(2)}₂`, `${(dec - 2).toString(2)}₂`, `${(dec + 4).toString(2)}₂`],
+            exp: `${dec} sonini ketma-ket 2 ga bo'lib qoldiqlarni teskari yozsak: ${bin}₂.`
+          };
+        },
+        () => {
+          const hex = randInt(26, 200);
+          const hexStr = hex.toString(16).toUpperCase();
+          return {
+            level: "Murakkab", topic: "Sanoq sistemalari · O'n oltilik",
+            text: `O'n oltilik sanoq sistemasidagi ${hexStr}₁₆ sonining o'nlik sanoq sistemasidagi qiymatini toping.`,
+            ans: `${hex}₁₀`,
+            wrong: [`${hex + 16}₁₀`, `${hex - 10}₁₀`, `${hex + 6}₁₀`],
+            exp: `${hexStr}₁₆ ni darajalar bo'yicha yoyish natijasida ${hex}₁₀ hosil bo'ladi.`
+          };
+        },
+        () => {
+          const mb = pickOne([2, 4, 5, 8, 10]);
+          const kb = mb * 1024;
+          return {
+            level: "O'rta", topic: "Axborot hajmini o'lchash",
+            text: `${mb} MB (megabayt) axborot necha KB (kilobayt) ga teng?`,
+            ans: `${kb} KB`,
+            wrong: [`${mb * 1000} KB`, `${mb * 512} KB`, `${kb + 1024} KB`],
+            exp: `1 MB = 1024 KB ⇒ ${mb} MB = ${mb} · 1024 = ${kb} KB.`
+          };
+        },
+        () => {
+          const a = pickOne([0, 1]), b = pickOne([0, 1]), c = pickOne([0, 1]);
+          const res = (a && b) || (!c ? 1 : 0) ? 1 : 0;
+          return {
+            level: "O'rta", topic: "Mantiqiy ifodalar",
+            text: `A = ${a}, B = ${b}, C = ${c} bo'lganda (A AND B) OR (NOT C) mantiqiy ifodaning qiymatini toping.`,
+            ans: `${res}`,
+            wrong: [`${res === 1 ? 0 : 1}`, "2", "aniqlanmagan"],
+            exp: `A AND B = ${a && b ? 1 : 0}, NOT C = ${!c ? 1 : 0}. OR amali natijasi: ${res}.`
+          };
+        },
+        () => {
+          const n = randInt(4, 9);
+          const start = randInt(1, 3);
+          let s = 0;
+          for (let i = start; i <= n; i++) s += i;
+          return {
+            level: "Murakkab", topic: "Algoritmlash · Python sikl",
+            text: `Quyidagi Python kodi bajarilganda ekranga nima chiqadi? s = 0; for i in range(${start}, ${n + 1}): s += i; print(s)`,
+            ans: `${s}`,
+            wrong: [`${s - n}`, `${s + n}`, `${s - start}`],
+            exp: `range(${start}, ${n + 1}) ${start} dan ${n} gacha sonlarni oladi. Yig'indi s = ${s}.`
           };
         }
       ],
@@ -3218,6 +4062,46 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             ans: item.a, wrong: item.bad,
             exp: `${item.w} означает «${item.a}».`
           };
+        },
+        () => {
+          const pool = [
+            { q: "Выберите правильный предлог: «Ученик пошёл ___ библиотеку за книгой».", a: "в", w: ["на", "к", "из"], e: "Направление внутрь здания: идти в библиотеку (В.п.)." },
+            { q: "Укажите правильную форму: «Я горжусь ___ (мой брат)».", a: "моим братом", w: ["моего брата", "моему брату", "о моём брате"], e: "Глагол «гордиться» требует творительного падежа (кем? чем?)." },
+            { q: "Выберите правильный вариант: «На столе нет ___ (тетрадь)».", a: "тетради", w: ["тетрадь", "тетрадью", "о тетради"], e: "После слова «нет» употребляется родительный падеж: нет тетради." },
+            { q: "Укажите правильную форму: «Учитель объяснил правило ___ (ученики)».", a: "ученикам", w: ["учеников", "учениками", "об учениках"], e: "Кому? — дательный падеж: ученикам." }
+          ];
+          // ensure unique wrong option for тетрадь
+          const it = pickOne(pool);
+          if (it.a === "тетради") it.w = ["тетрадь", "тетрадью", "о тетради"];
+          return { level: "O'rta", topic: "Rus tili · Падежи и предлоги", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            { q: "Укажите глагол совершенного вида (что сделать?):", a: "решить", w: ["решать", "читать", "писать"], e: "«Решить» отвечает на вопрос «что сделать?» — совершенный вид (СВ)." },
+            { q: "Укажите глагол несовершенного вида (что делать?):", a: "учить", w: ["выучить", "написать", "сказать"], e: "«Учить» отвечает на вопрос «что делать?» — несовершенный вид (НСВ)." },
+            { q: "Выберите верную форму страдательного причастия: «задача, ___ учеником».", a: "решённая", w: ["решающая", "решившая", "решавший"], e: "Страдательное причастие прошедшего времени: решённая (кем? учеником)." },
+            { q: "Какое предложение содержит деепричастный оборот?", a: "Прочитав книгу, он сделал конспект.", w: ["Книга была очень интересной.", "Он любит читать книги вечерами.", "Прочитанная книга лежала на столе."], e: "«Прочитав книгу» — деепричастный оборот." }
+          ];
+          const it = pickOne(pool);
+          return { level: "Murakkab", topic: "Rus tili · Виды глагола и причастия", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            {
+              q: "ЧТЕНИЕ: «Чтение художественной литературы развивает не только словарный запас, но и умение анализировать поступки героев. В отличие от коротких новостей, книги учат читателя длительной концентрации внимания.»\n\nКакая главная мысль выражена в тексте?",
+              a: "Книги развивают словарный запас, анализ и концентрацию",
+              w: ["Короткие новости лучше книг", "Читать нужно только учебники", "Словарный запас не зависит от чтения"],
+              e: "Текст прямо перечисляет эти три преимущества художественной литературы."
+            },
+            {
+              q: "ЧТЕНИЕ: «Возобновляемые источники энергии — солнце и ветер — помогают снизить загрязнение атмосферы. Многие страны активно строят солнечные электростанции, чтобы уменьшить зависимость от угля и газа.»\n\nСлово «снизить» в тексте ближе всего по смыслу к:",
+              a: "уменьшить",
+              w: ["увеличить", "сохранить", "проверить"],
+              e: "«Снизить» — синоним слова «уменьшить»."
+            }
+          ];
+          const it = pickOne(pool);
+          return { level: "Murakkab", topic: "Rus tili · Чтение и анализ текста", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
         }
       ],
       "Huquq": [
@@ -3267,6 +4151,26 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             text: item.t, ans: item.a, wrong: item.w,
             exp: `Amaldagi huquqiy me'yor: ${item.a}.`
           };
+        },
+        () => {
+          const pool = [
+            { q: "O'zbekiston Respublikasi Mehnat kodeksiga ko'ra umumiy qoida bo'yicha mehnatga oid munosabatlarga kirishish yoshi necha yosh?", a: "16 yosh", w: ["14 yosh", "15 yosh", "18 yosh"], e: "Umumiy qoida bo'yicha 16 yosh (15 yoshdan ota-ona roziligi bilan ruxsat etilishi mumkin)." },
+            { q: "O'zbekistonda ma'muriy javobgarlikka tortish umumiy yoshi nechadan boshlanadi?", a: "16 yosh", w: ["14 yosh", "18 yosh", "15 yosh"], e: "Ma'muriy huquqbuzarlik uchun javobgarlik 16 yoshga to'lgan shaxslarga nisbatan qo'llaniladi." },
+            { q: "O'zbekiston Respublikasida nikoh yoshi erkaklar va ayollar uchun necha yosh etib belgilangan?", a: "18 yosh", w: ["17 yosh", "16 yosh", "20 yosh"], e: "Oila kodeksiga muvofiq erkaklar va ayollar uchun teng 18 yosh." },
+            { q: "Qaysi yoshdan boshlab fuqarolar to'liq muomala layoqatiga ega bo'ladi?", a: "18 yosh", w: ["16 yosh", "14 yosh", "21 yosh"], e: "Voyaga yetganda — 18 yoshga to'lganda to'liq muomala layoqati vujudga keladi." }
+          ];
+          const it = pickOne(pool);
+          return { level: "O'rta", topic: "Huquq · Yosh chegaralari va kodekslar", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
+        },
+        () => {
+          const pool = [
+            { q: "O'zbekiston Respublikasi Konstitutsiyasiga ko'ra qonun chiqaruvchi hokimiyat qaysi organ?", a: "Oliy Majlis", w: ["Vazirlar Mahkamasi", "Oliy sud", "Prokuratura"], e: "Oliy Majlis (Qonunchilik palatasi va Senat) — oliy davlat vakillik va qonun chiqaruvchi organ." },
+            { q: "Ijro etuvchi hokimiyatni qaysi organ amalga oshiradi?", a: "Vazirlar Mahkamasi", w: ["Oliy Majlis", "Konstitutsiyaviy sud", "Markaziy bank"], e: "Vazirlar Mahkamasi — O'zbekiston Respublikasining Hukumati." },
+            { q: "«O'zbekiston — suveren, demokratik, huquqiy, ijtimoiy va dunyoviy davlat» qoidasi Konstitutsiyaning nechanchi moddasida belgilangan?", a: "1-modda", w: ["2-modda", "7-modda", "13-modda"], e: "2023-yilgi yangi tahrirdagi Konstitutsiyaning 1-moddasi." },
+            { q: "Xalq davlat hokimiyatining birdan bir manbaidir — bu qoida nechanchi moddada?", a: "7-modda", w: ["1-modda", "15-modda", "20-modda"], e: "Konstitutsiyaning 7-moddasida mustahkamlangan." }
+          ];
+          const it = pickOne(pool);
+          return { level: "Murakkab", topic: "Konstitutsiyaviy huquq (2023)", text: it.q, ans: it.a, wrong: it.w, exp: it.e };
         }
       ],
       "Musiqa madaniyati": [
@@ -3325,7 +4229,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         stage: "1-bosqich",
         tag: `[2026 BBA/DTM · ${levelNote} · ${built.topic}]`,
         text: built.text,
-        svg: null,
+        svg: built.svg || null,
         options,
         correctIndex,
         explanation: built.exp
@@ -3834,7 +4738,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       const letters = ["A", "B", "C", "D"];
 
       container.innerHTML = list
-        .map((q, idx) => {
+        .map((rawQ, idx) => {
+        const q = localizeQuestionForLang(rawQ, window.__platformLang || 'uz');
           const picked = answersMap[idx];
           const diffTone =
             q.difficulty === "Oddiy"
@@ -5453,7 +6358,246 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       showToast(".CSV fayl serverdan yuklab olinmoqda...");
     }
 
+    
+    // === 5-LANGUAGE I18N ENGINE (uz / en / de / fr / ru) ===
+    const SUPPORTED_WEB_LANGS = ["uz", "en", "de", "fr", "ru"];
+    window.__platformLang = "uz";
+
+    const I18N_WEB = {
+      uz: {
+        title: "Karmana Tumani Ta'lim Sifati Platformasi — 2026",
+        headerTitle: "Karmana Tumani Ta'lim Sifati Platformasi",
+        headerSub: "33 maktab · Finlyandiya metodikasi · 2026 BBA/DTM va Attestatsiya tizimi",
+        adminBtn: "Admin",
+        tipBtn: "Yangi maslahat (+10 XP)",
+        zuhraTitle: "Zuhra AI · Finlyandiya Pedagogik Mentori",
+        zuhraTip: "Finlyandiya tajribasida baholash jazolash emas, balki o'quvchi tafakkurini rivojlantirish vositasidir. Har bir diagramma savol shartidagi sonlar asosida chiziladi.",
+        card1Badge: "KO'K · 100.0 BALL · VILOYAT & MAKTAB",
+        card1Title: "Maktablar reytingi va statistika",
+        card1Desc: "26 ta yangi baholash maktabining 1-chorak CHSB, fanlar kesimidagi reytingi, Yashil/Sariq/Qizil tasnifi va Navoiy viloyati solishtirma jadvali.",
+        card1Cta: "Reytingni ochish →",
+        card2Title: "Abituriyent kartasi",
+        card2Cta: "Abituriyent kartasini ochish →",
+        card3Title: "Xorijiy til tanlovi",
+        card3Cta: "Tanlovni ochish →",
+        diffMap: { "Oddiy": "Oddiy", "O'rta": "O'rta", "Murakkab": "Murakkab" }
+      },
+      en: {
+        title: "Karmana District Education Quality Platform — 2026",
+        headerTitle: "Karmana District Education Quality Platform",
+        headerSub: "33 schools · Finnish methodology · 2026 BBA/DTM & Attestation system",
+        adminBtn: "Admin",
+        tipBtn: "New tip (+10 XP)",
+        zuhraTitle: "Zuhra AI · Finnish Pedagogical Mentor",
+        zuhraTip: "In the Finnish approach, assessment is not punishment — it develops student thinking. Every diagram is generated directly from the numbers in the problem.",
+        card1Badge: "BLUE · 100.0 PTS · REGION & SCHOOL",
+        card1Title: "School Rankings & Statistics",
+        card1Desc: "Quarter 1 CHSB ratings for 26 schools, subject breakdowns, Green/Yellow/Red tiers, and Navoi region comparison table.",
+        card1Cta: "Open rankings →",
+        card2Title: "Applicant Card (DTM/BBA)",
+        card2Cta: "Open applicant card →",
+        card3Title: "Foreign Language Challenge",
+        card3Cta: "Open challenge →",
+        diffMap: { "Oddiy": "Easy", "O'rta": "Medium", "Murakkab": "Hard" }
+      },
+      de: {
+        title: "Bildungsqualitätsplattform Bezirk Karmana — 2026",
+        headerTitle: "Bildungsqualitätsplattform Bezirk Karmana",
+        headerSub: "33 Schulen · Finnische Methodik · 2026 BBA/DTM & Attestation",
+        adminBtn: "Admin",
+        tipBtn: "Neuer Tipp (+10 XP)",
+        zuhraTitle: "Zuhra AI · Finnische Pädagogik-Mentorin",
+        zuhraTip: "Im finnischen Ansatz ist Bewertung keine Strafe, sondern fördert das Denken der Schüler. Jedes Diagramm wird aus den Zahlen der Aufgabe erzeugt.",
+        card1Badge: "BLAU · 100.0 PKT · REGION & SCHULE",
+        card1Title: "Schulranking & Statistiken",
+        card1Desc: "Q1-CHSB-Bewertungen von 26 Schulen, Fächerübersichten, Grün/Gelb/Rot-Klassen und Navoiy-Regionsvergleich.",
+        card1Cta: "Ranking öffnen →",
+        card2Title: "Bewerberkarte (DTM/BBA)",
+        card2Cta: "Bewerberkarte öffnen →",
+        card3Title: "Fremdsprachen-Wettbewerb",
+        card3Cta: "Wettbewerb öffnen →",
+        diffMap: { "Oddiy": "Leicht", "O'rta": "Mittel", "Murakkab": "Schwer" }
+      },
+      fr: {
+        title: "Plateforme Qualité Éducative District de Karmana — 2026",
+        headerTitle: "Plateforme Qualité Éducative de Karmana",
+        headerSub: "33 écoles · Méthode finlandaise · Système BBA/DTM & Attestation 2026",
+        adminBtn: "Admin",
+        tipBtn: "Nouveau conseil (+10 XP)",
+        zuhraTitle: "Zuhra AI · Mentore Pédagogique Finlandaise",
+        zuhraTip: "Dans l'approche finlandaise, l'évaluation n'est pas une punition, mais un outil pour développer la réflexion des élèves.",
+        card1Badge: "BLEU · 100.0 PTS · RÉGION & ÉCOLE",
+        card1Title: "Classement des écoles et statistiques",
+        card1Desc: "Résultats CHSB du 1er trimestre pour 26 écoles, répartition par matière, niveaux Vert/Jaune/Rouge et comparaison régionale.",
+        card1Cta: "Ouvrir le classement →",
+        card2Title: "Fiche Candidat (DTM/BBA)",
+        card2Cta: "Ouvrir la fiche candidat →",
+        card3Title: "Concours de langues étrangères",
+        card3Cta: "Ouvrir le concours →",
+        diffMap: { "Oddiy": "Facile", "O'rta": "Moyen", "Murakkab": "Difficile" }
+      },
+      ru: {
+        title: "Платформа качества образования Карманинского района — 2026",
+        headerTitle: "Платформа качества образования Карманинского района",
+        headerSub: "33 школы · Финская методика · Система BBA/DTM и Аттестации 2026",
+        adminBtn: "Админ",
+        tipBtn: "Новый совет (+10 XP)",
+        zuhraTitle: "Zuhra AI · Финский педагогический ментор",
+        zuhraTip: "В финской модели оценивание — это не наказание, а инструмент развития мышления ученика. Каждая диаграмма строится по данным задачи.",
+        card1Badge: "СИНИЙ · 100.0 БАЛЛОВ · ОБЛАСТЬ И ШКОЛА",
+        card1Title: "Рейтинг школ и статистика",
+        card1Desc: "Рейтинг 26 школ за 1-ю четверть CHSB, разрез по предметам, зоны Зелёная/Жёлтая/Красная и сравнение по Навоийской области.",
+        card1Cta: "Открыть рейтинг →",
+        card2Title: "Карта абитуриента (DTM/BBA)",
+        card2Cta: "Открыть карту абитуриента →",
+        card3Title: "Конкурс иностранных языков",
+        card3Cta: "Открыть конкурс →",
+        diffMap: { "Oddiy": "Лёгкий", "O'rta": "Средний", "Murakkab": "Сложный" }
+      }
+    };
+
+    const SUBJECT_I18N = {
+      "Matematika": { en: "Mathematics", de: "Mathematik", fr: "Mathématiques", ru: "Математика" },
+      "Ona tili va adabiyot": { en: "Mother Tongue & Literature", de: "Muttersprache & Literatur", fr: "Langue maternelle & Littérature", ru: "Родной язык и литература" },
+      "Tarix": { en: "History", de: "Geschichte", fr: "Histoire", ru: "История" },
+      "Fizika": { en: "Physics", de: "Physik", fr: "Physique", ru: "Физика" },
+      "Kimyo": { en: "Chemistry", de: "Chemie", fr: "Chimie", ru: "Химия" },
+      "Biologiya": { en: "Biology", de: "Biologie", fr: "Biologie", ru: "Биология" },
+      "Ingliz tili": { en: "English", de: "Englisch", fr: "Anglais", ru: "Английский язык" },
+      "Geografiya": { en: "Geography", de: "Geografie", fr: "Géographie", ru: "География" },
+      "Informatika": { en: "Computer Science", de: "Informatik", fr: "Informatique", ru: "Информатика" },
+      "Rus tili": { en: "Russian", de: "Russisch", fr: "Russe", ru: "Русский язык" },
+      "Huquq": { en: "Law", de: "Recht", fr: "Droit", ru: "Право" },
+      "Musiqa madaniyati": { en: "Music", de: "Musik", fr: "Musique", ru: "Музыка" },
+      "Jismoniy tarbiya": { en: "Physical Education", de: "Sport", fr: "Éducation physique", ru: "Физкультура" }
+    };
+
+    const PHRASE_I18N = [
+      ["toping.", { en: "find.", de: "bestimmen.", fr: "trouvez.", ru: "найдите." }],
+      ["hisoblang.", { en: "calculate.", de: "berechnen.", fr: "calculez.", ru: "вычислите." }],
+      ["aniqlang.", { en: "determine.", de: "ermitteln.", fr: "déterminez.", ru: "определите." }],
+      ["qiymatini toping", { en: "find the value of", de: "bestimmen Sie den Wert von", fr: "trouvez la valeur de", ru: "найдите значение" }],
+      ["nechaga teng", { en: "equals what", de: "ergibt was", fr: "est égal à quoi", ru: "чему равно" }],
+      ["necha", { en: "how many / what", de: "wie viele", fr: "combien", ru: "сколько" }],
+      ["agar ", { en: "if ", de: "wenn ", fr: "si ", ru: "если " }],
+      ["bo'lsa,", { en: "then,", de: "dann,", fr: "alors,", ru: "то," }],
+      ["Massasi ", { en: "Mass ", de: "Masse ", fr: "Masse ", ru: "Масса " }],
+      ["tezlik bilan", { en: "with speed", de: "mit Geschwindigkeit", fr: "à la vitesse de", ru: "со скоростью" }],
+      ["Jami ", { en: "Total ", de: "Gesamt ", fr: "Total ", ru: "Всего " }],
+      ["o'rtacha ", { en: "average ", de: "Durchschnitt ", fr: "moyenne ", ru: "среднее " }],
+      ["soat", { en: "hours", de: "Stunden", fr: "heures", ru: "ч." }],
+      ["kishi", { en: "people", de: "Personen", fr: "personnes", ru: "чел." }],
+      ["Qutida ", { en: "In a box ", de: "In einer Schachtel ", fr: "Dans une boîte ", ru: "В коробке " }],
+      ["shahar", { en: "city", de: "Stadt", fr: "ville", ru: "город" }],
+      ["Chizmada ", { en: "In the diagram ", de: "Im Diagramm ", fr: "Sur le schéma ", ru: "На рисунке " }],
+      ["Rasmdagi ", { en: "In the figure ", de: "In der Abbildung ", fr: "Sur la figure ", ru: "На рисунке " }],
+      ["Grafikda ", { en: "In the graph ", de: "Im Graphen ", fr: "Sur le graphique ", ru: "На графике " }],
+      ["Eritma", { en: "Solution", de: "Lösung", fr: "Solution", ru: "Раствор" }],
+      ["eritma", { en: "solution", de: "Lösung", fr: "solution", ru: "раствор" }],
+      ["tuz ", { en: "salt ", de: "Salz ", fr: "sel ", ru: "соль " }],
+      ["suv ", { en: "water ", de: "Wasser ", fr: "eau ", ru: "вода " }],
+      ["normal sharoitda", { en: "at STP", de: "bei Normalbedingungen", fr: "aux conditions normales", ru: "при н.у." }],
+      ["nukleotid", { en: "nucleotide", de: "Nukleotid", fr: "nucléotide", ru: "нуклеотид" }],
+      ["aminokislota", { en: "amino acid", de: "Aminosäure", fr: "acide aminé", ru: "аминокислота" }],
+      ["kuchlanish", { en: "voltage", de: "Spannung", fr: "tension", ru: "напряжение" }],
+      ["qarshilik", { en: "resistance", de: "Widerstand", fr: "résistance", ru: "сопротивление" }],
+      ["kinetik energiyasini", { en: "kinetic energy", de: "kinetische Energie", fr: "énergie cinétique", ru: "кинетическую энергию" }],
+      ["Qaysi ", { en: "Which ", de: "Welche(r) ", fr: "Quel(le) ", fr: "Quel ", ru: "Какой " }],
+      ["1-qadam:", { en: "Step 1:", de: "Schritt 1:", fr: "Étape 1:", ru: "Шаг 1:" }],
+      ["2-qadam:", { en: "Step 2:", de: "Schritt 2:", fr: "Étape 2:", ru: "Шаг 2:" }],
+      ["3-qadam:", { en: "Step 3:", de: "Schritt 3:", fr: "Étape 3:", ru: "Шаг 3:" }]
+    ];
+
+    function localizeTextByPhrases(text, lang) {
+      if (!text || lang === "uz") return text;
+      let out = String(text);
+      for (const [uzP, map] of PHRASE_I18N) {
+        if (map[lang] && out.includes(uzP)) {
+          out = out.split(uzP).join(map[lang]);
+        }
+      }
+      return out;
+    }
+
+    function localizeQuestionForLang(q, lang) {
+      if (!q || !lang || lang === "uz") return q;
+      const tr = I18N_WEB[lang] || I18N_WEB.uz;
+      const subjTr = (SUBJECT_I18N[q.subject] && SUBJECT_I18N[q.subject][lang]) || q.subject;
+      const diffTr = (tr.diffMap && tr.diffMap[q.difficulty]) || q.difficulty;
+      return {
+        ...q,
+        subject: subjTr,
+        difficulty: diffTr,
+        tag: `[2026 BBA/DTM · ${subjTr} · ${diffTr}]`,
+        text: localizeTextByPhrases(q.text, lang),
+        options: Array.isArray(q.options) ? q.options.map(o => localizeTextByPhrases(o, lang)) : q.options,
+        explanation: localizeTextByPhrases(q.explanation, lang)
+      };
+    }
+
+    function applyPlatformLanguage(lang) {
+      const safeLang = SUPPORTED_WEB_LANGS.includes(lang) ? lang : "uz";
+      window.__platformLang = safeLang;
+      try { localStorage.setItem("karmana_lang", safeLang); } catch (e) {}
+      const sel = document.getElementById("platformLangSelect");
+      if (sel && sel.value !== safeLang) sel.value = safeLang;
+      document.documentElement.lang = safeLang;
+      const t = I18N_WEB[safeLang];
+      document.title = t.title;
+
+      const h1 = document.querySelector("header h1");
+      if (h1) h1.textContent = t.headerTitle;
+      const hSub = document.querySelector("header p");
+      if (hSub) hSub.textContent = t.headerSub;
+      const adminBtn = document.getElementById("adminHeaderBtn");
+      if (adminBtn) adminBtn.textContent = t.adminBtn;
+      const zuhraText = document.getElementById("zuhraMentorText");
+      if (zuhraText) zuhraText.textContent = t.zuhraTip;
+      const tipBtn = document.querySelector('button[onclick="cycleZuhraTip()"]');
+      if (tipBtn) tipBtn.textContent = t.tipBtn;
+
+      const cards = document.querySelectorAll("#mainSectionCardsGrid > button");
+      if (cards[0]) {
+        const badge = cards[0].querySelector("span");
+        const h2 = cards[0].querySelector("h2");
+        const p = cards[0].querySelector("p");
+        const cta = cards[0].querySelectorAll("span")[1];
+        if (badge) badge.textContent = t.card1Badge;
+        if (h2) h2.textContent = t.card1Title;
+        if (p) p.textContent = t.card1Desc;
+        if (cta) cta.textContent = t.card1Cta;
+      }
+      if (cards[1]) {
+        const h2 = cards[1].querySelector("h2");
+        const cta = cards[1].querySelectorAll("span")[1];
+        if (h2) h2.textContent = t.card2Title;
+        if (cta) cta.textContent = t.card2Cta;
+      }
+      if (cards[2]) {
+        const h2 = cards[2].querySelector("h2");
+        const cta = cards[2].querySelectorAll("span")[1];
+        if (h2) h2.textContent = t.card3Title;
+        if (cta) cta.textContent = t.card3Cta;
+      }
+    }
+
+    function changePlatformLanguage(lang) {
+      applyPlatformLanguage(lang);
+      // Re-render active question containers if visible
+      try {
+        if (typeof renderDiagnosticQuestions === "function") renderDiagnosticQuestions();
+        if (typeof renderAbituriyentQuestions === "function") renderAbituriyentQuestions();
+        if (typeof renderContestQuestions === "function") renderContestQuestions();
+      } catch (e) {}
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
+      try {
+        const qp = new URLSearchParams(window.location.search).get("lang");
+        const saved = localStorage.getItem("karmana_lang");
+        const initLang = (qp && SUPPORTED_WEB_LANGS.includes(qp)) ? qp : (saved && SUPPORTED_WEB_LANGS.includes(saved) ? saved : "uz");
+        applyPlatformLanguage(initLang);
+      } catch (e) {}
       loadInitialPlatformState();
       populateDropdowns();
       syncSchoolSelection();
@@ -5473,37 +6617,241 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 router = Router()
 
 
+LANG_OPTIONS = [
+    ("en", "🇬🇧 English"),
+    ("de", "🇩🇪 Deutsch"),
+    ("fr", "🇫🇷 Français"),
+    ("ru", "🇷🇺 Русский"),
+    ("uz", "🇺🇿 O'zbekcha"),
+]
+
+I18N_BOT = {
+    "uz": {
+        "choose_lang": "Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык:",
+        "welcome_reg": (
+            "Assalomu alaykum! <b>Karmana Tumani Ta'lim Sifati Platformasi</b> botiga xush kelibsiz.\n\n"
+            "Platformadan foydalanish uchun avval ro'yxatdan o'ting.\n"
+            "1/3. <b>Familiya va ismingizni</b> kiriting:"
+        ),
+        "welcome_back": "Xush kelibsiz, <b>{name}</b>!\n🏫 Maktab: <b>{school}-maktab</b> | 👤 Rol: <b>{role}</b>\n\nQuyidagi bo'limlardan birini tanlang:",
+        "btn_open": "🌐 Platformani ochish (Web App)",
+        "btn_rank": "📊 Maktablar reytingi (1-chorak)",
+        "btn_abitur": "🎓 Abituriyent kartasi",
+        "btn_lang_contest": "🌍 Xorijiy til tanlovi",
+        "btn_help": "ℹ️ Yordam",
+        "btn_change_lang": "🌐 Tilni o'zgartirish",
+        "role_student": "👨‍🎓 O'quvchi",
+        "role_teacher": "👩‍🏫 O'qituvchi",
+        "role_leader": "🧑‍💼 Maktab rahbari",
+        "name_err": "Iltimos, familiya va ismingizni to'liqroq kiriting (kamida 3 ta belgi):",
+        "ask_school": "2/3. <b>Maktabingiz raqamini</b> kiriting (1 dan 33 gacha son):",
+        "school_err": "Iltimos, <b>1 dan 33 gacha</b> bo'lgan maktab raqamini kiriting:",
+        "ask_role": "3/3. <b>Rolingizni</b> tanlang:",
+        "reg_done": "✅ <b>Ro'yxatdan o'tish muvaffaqiyatli yakunlandi!</b>\n\n👤 F.I.Sh: <b>{name}</b>\n🏫 Maktab: <b>{school}-maktab</b>\n📌 Rol: <b>{role}</b>\n\nEndi barcha bo'limlardan foydalanishingiz mumkin:",
+        "reg_toast": "Muvaffaqiyatli ro'yxatdan o'tdingiz!",
+        "reg_restart": "Ma'lumotlar topilmadi, qaytadan boshlang.",
+        "help": "<b>Buyruqlar:</b>\n/start — Til tanlash, asosiy menyu va veb-platforma\n/admin — Admin paneli (Excel hisobot va AI tahlil)\n/status — Servis holati\n/help — Yordam",
+        "status": "✅ Bot va veb-server ishlamoqda.\nManzil: <code>{url}</code>",
+        "info_rank": "📊 <b>Karmana tumani (1-chorak CHSB · 26 yangi baholash maktabi)</b>\n• Viloyat reytingida: <b>7-o'rin (76.1%)</b>\n• Yashil (≥80.0%): 10 | Sariq (70.0–79.9%): 10 | Qizil (&lt;70.0%): 6\n\nBatafsil jadval: {url}",
+        "info_abitur": "🎓 <b>Abituriyent Kartasi (189.0 ball · 90 savol)</b>\n• 3 ta majburiy fan: 30 savol (33.0 ball)\n• 2 ta Tanlov fan: 60 savol (93.0 + 63.0 = 156.0 ball)\n\nSinovni boshlash: {url}",
+        "info_xorijiy": "🌍 <b>Xorijiy Til Tanlovi va Laboratoriya</b>\n• 1- va 2-jamoalar (5 a'zodan), 30 savollik test (50.0 ball).\n\nTanlovni ochish: {url}",
+        "info_help": "Platforma manzili: {url}\nSavol yoki takliflar bo'lsa, /start buyrug'i orqali menyuni oching.",
+        "lang_saved": "Til saqlandi: O'zbekcha 🇺🇿",
+    },
+    "en": {
+        "choose_lang": "Choose your language:",
+        "welcome_reg": (
+            "Welcome to the <b>Karmana District Education Quality Platform</b> bot!\n\n"
+            "Please register first to use the platform.\n"
+            "1/3. Enter your <b>full name</b>:"
+        ),
+        "welcome_back": "Welcome back, <b>{name}</b>!\n🏫 School: <b>#{school}</b> | 👤 Role: <b>{role}</b>\n\nChoose a section below:",
+        "btn_open": "🌐 Open Platform (Web App)",
+        "btn_rank": "📊 School Rankings (Q1)",
+        "btn_abitur": "🎓 Applicant Card (DTM)",
+        "btn_lang_contest": "🌍 Language Challenge",
+        "btn_help": "ℹ️ Help",
+        "btn_change_lang": "🌐 Change Language",
+        "role_student": "👨‍🎓 Student",
+        "role_teacher": "👩‍🏫 Teacher",
+        "role_leader": "🧑‍💼 School Leader",
+        "name_err": "Please enter your full name (at least 3 characters):",
+        "ask_school": "2/3. Enter your <b>school number</b> (1 to 33):",
+        "school_err": "Please enter a school number from <b>1 to 33</b>:",
+        "ask_role": "3/3. Choose your <b>role</b>:",
+        "reg_done": "✅ <b>Registration completed!</b>\n\n👤 Name: <b>{name}</b>\n🏫 School: <b>#{school}</b>\n📌 Role: <b>{role}</b>\n\nYou can now use all sections:",
+        "reg_toast": "Successfully registered!",
+        "reg_restart": "Data not found, please start again.",
+        "help": "<b>Commands:</b>\n/start — Choose language, main menu & web app\n/admin — Admin panel (Excel report & AI analysis)\n/status — Service status\n/help — Help",
+        "status": "✅ Bot and web server are running.\nURL: <code>{url}</code>",
+        "info_rank": "📊 <b>Karmana District (Q1 CHSB · 26 schools)</b>\n• Regional rank: <b>7th (76.1%)</b>\n• Green (≥80.0%): 10 | Yellow (70.0–79.9%): 10 | Red (&lt;70.0%): 6\n\nFull table: {url}",
+        "info_abitur": "🎓 <b>Applicant Card (189.0 pts · 90 questions)</b>\n• 3 mandatory subjects: 30 questions (33.0 pts)\n• 2 elective subjects: 60 questions (93.0 + 63.0 = 156.0 pts)\n\nStart test: {url}",
+        "info_xorijiy": "🌍 <b>Foreign Language Challenge & Lab</b>\n• 2 teams (5 members each), 30-question test (50.0 pts).\n\nOpen challenge: {url}",
+        "info_help": "Platform URL: {url}\nSend /start anytime to reopen the menu.",
+        "lang_saved": "Language saved: English 🇬🇧",
+    },
+    "de": {
+        "choose_lang": "Wählen Sie Ihre Sprache:",
+        "welcome_reg": (
+            "Willkommen beim Bot der <b>Bildungsqualitätsplattform Bezirk Karmana</b>!\n\n"
+            "Bitte registrieren Sie sich zuerst.\n"
+            "1/3. Geben Sie Ihren <b>vollständigen Namen</b> ein:"
+        ),
+        "welcome_back": "Willkommen zurück, <b>{name}</b>!\n🏫 Schule: <b>Nr. {school}</b> | 👤 Rolle: <b>{role}</b>\n\nWählen Sie einen Bereich:",
+        "btn_open": "🌐 Plattform öffnen (Web App)",
+        "btn_rank": "📊 Schulranking (Q1)",
+        "btn_abitur": "🎓 Bewerberkarte (DTM)",
+        "btn_lang_contest": "🌍 Sprachwettbewerb",
+        "btn_help": "ℹ️ Hilfe",
+        "btn_change_lang": "🌐 Sprache ändern",
+        "role_student": "👨‍🎓 Schüler",
+        "role_teacher": "👩‍🏫 Lehrkraft",
+        "role_leader": "🧑‍💼 Schulleitung",
+        "name_err": "Bitte geben Sie Ihren vollständigen Namen ein (mind. 3 Zeichen):",
+        "ask_school": "2/3. Geben Sie Ihre <b>Schulnummer</b> ein (1 bis 33):",
+        "school_err": "Bitte geben Sie eine Zahl zwischen <b>1 und 33</b> ein:",
+        "ask_role": "3/3. Wählen Sie Ihre <b>Rolle</b>:",
+        "reg_done": "✅ <b>Registrierung abgeschlossen!</b>\n\n👤 Name: <b>{name}</b>\n🏫 Schule: <b>Nr. {school}</b>\n📌 Rolle: <b>{role}</b>\n\nAlle Bereiche stehen Ihnen nun offen:",
+        "reg_toast": "Erfolgreich registriert!",
+        "reg_restart": "Daten nicht gefunden, bitte neu starten.",
+        "help": "<b>Befehle:</b>\n/start — Sprache, Hauptmenü & Web-App\n/admin — Admin-Panel (Excel & KI-Analyse)\n/status — Serverstatus\n/help — Hilfe",
+        "status": "✅ Bot und Webserver laufen.\nAdresse: <code>{url}</code>",
+        "info_rank": "📊 <b>Bezirk Karmana (Q1 CHSB · 26 Schulen)</b>\n• Regionalrang: <b>7. Platz (76.1%)</b>\n• Grün: 10 | Gelb: 10 | Rot: 6\n\nDetails: {url}",
+        "info_abitur": "🎓 <b>Bewerberkarte (189.0 Pkt · 90 Fragen)</b>\n• 3 Pflichtfächer: 30 Fragen (33.0 Pkt)\n• 2 Wahlfächer: 60 Fragen (156.0 Pkt)\n\nTest starten: {url}",
+        "info_xorijiy": "🌍 <b>Fremdsprachen-Wettbewerb & Labor</b>\n• 2 Teams (je 5 Mitglieder), 30-Fragen-Test (50.0 Pkt).\n\nÖffnen: {url}",
+        "info_help": "Plattform: {url}\nNutzen Sie /start für das Menü.",
+        "lang_saved": "Sprache gespeichert: Deutsch 🇩🇪",
+    },
+    "fr": {
+        "choose_lang": "Choisissez votre langue :",
+        "welcome_reg": (
+            "Bienvenue sur le bot de la <b>Plateforme Qualité Éducative de Karmana</b> !\n\n"
+            "Veuillez d'abord vous inscrire.\n"
+            "1/3. Entrez votre <b>nom complet</b> :"
+        ),
+        "welcome_back": "Bon retour, <b>{name}</b> !\n🏫 École : <b>n° {school}</b> | 👤 Rôle : <b>{role}</b>\n\nChoisissez une section :",
+        "btn_open": "🌐 Ouvrir la plateforme (Web App)",
+        "btn_rank": "📊 Classement des écoles (T1)",
+        "btn_abitur": "🎓 Fiche Candidat (DTM)",
+        "btn_lang_contest": "🌍 Concours de langues",
+        "btn_help": "ℹ️ Aide",
+        "btn_change_lang": "🌐 Changer de langue",
+        "role_student": "👨‍🎓 Élève",
+        "role_teacher": "👩‍🏫 Enseignant",
+        "role_leader": "🧑‍💼 Direction d'école",
+        "name_err": "Veuillez entrer votre nom complet (au moins 3 caractères) :",
+        "ask_school": "2/3. Entrez le <b>numéro de votre école</b> (1 à 33) :",
+        "school_err": "Veuillez entrer un numéro entre <b>1 et 33</b> :",
+        "ask_role": "3/3. Choisissez votre <b>rôle</b> :",
+        "reg_done": "✅ <b>Inscription réussie !</b>\n\n👤 Nom : <b>{name}</b>\n🏫 École : <b>n° {school}</b>\n📌 Rôle : <b>{role}</b>\n\nVous pouvez maintenant utiliser toutes les sections :",
+        "reg_toast": "Inscription réussie !",
+        "reg_restart": "Données introuvables, veuillez recommencer.",
+        "help": "<b>Commandes :</b>\n/start — Langue, menu principal et Web App\n/admin — Panneau admin (Excel & IA)\n/status — État du service\n/help — Aide",
+        "status": "✅ Le bot et le serveur fonctionnent.\nURL : <code>{url}</code>",
+        "info_rank": "📊 <b>District de Karmana (T1 CHSB · 26 écoles)</b>\n• Rang régional : <b>7e (76.1%)</b>\n• Vert : 10 | Jaune : 10 | Rouge : 6\n\nDétails : {url}",
+        "info_abitur": "🎓 <b>Fiche Candidat (189.0 pts · 90 questions)</b>\n• 3 matières obligatoires : 30 questions (33.0 pts)\n• 2 matières au choix : 60 questions (156.0 pts)\n\nCommencer : {url}",
+        "info_xorijiy": "🌍 <b>Concours de langues étrangères</b>\n• 2 équipes (5 membres), test de 30 questions (50.0 pts).\n\nOuvrir : {url}",
+        "info_help": "Plateforme : {url}\nEnvoyez /start pour ouvrir le menu.",
+        "lang_saved": "Langue enregistrée : Français 🇫🇷",
+    },
+    "ru": {
+        "choose_lang": "Выберите язык:",
+        "welcome_reg": (
+            "Добро пожаловать в бот <b>Платформы качества образования Карманинского района</b>!\n\n"
+            "Для начала пройдите регистрацию.\n"
+            "1/3. Введите ваши <b>Фамилию и Имя</b>:"
+        ),
+        "welcome_back": "С возвращением, <b>{name}</b>!\n🏫 Школа: <b>№ {school}</b> | 👤 Роль: <b>{role}</b>\n\nВыберите раздел:",
+        "btn_open": "🌐 Открыть платформу (Web App)",
+        "btn_rank": "📊 Рейтинг школ (1-я четв.)",
+        "btn_abitur": "🎓 Карта абитуриента (DTM)",
+        "btn_lang_contest": "🌍 Конкурс языков",
+        "btn_help": "ℹ️ Помощь",
+        "btn_change_lang": "🌐 Сменить язык",
+        "role_student": "👨‍🎓 Ученик",
+        "role_teacher": "👩‍🏫 Учитель",
+        "role_leader": "🧑‍💼 Руководитель школы",
+        "name_err": "Пожалуйста, введите полное имя (минимум 3 символа):",
+        "ask_school": "2/3. Введите <b>номер школы</b> (от 1 до 33):",
+        "school_err": "Пожалуйста, введите номер школы от <b>1 до 33</b>:",
+        "ask_role": "3/3. Выберите вашу <b>роль</b>:",
+        "reg_done": "✅ <b>Регистрация успешно завершена!</b>\n\n👤 Ф.И.О.: <b>{name}</b>\n🏫 Школа: <b>№ {school}</b>\n📌 Роль: <b>{role}</b>\n\nТеперь доступны все разделы:",
+        "reg_toast": "Вы успешно зарегистрировались!",
+        "reg_restart": "Данные не найдены, начните сначала.",
+        "help": "<b>Команды:</b>\n/start — Выбор языка, меню и веб-платформа\n/admin — Админ-панель (Excel и ИИ-анализ)\n/status — Статус сервиса\n/help — Помощь",
+        "status": "✅ Бот и веб-сервер работают.\nАдрес: <code>{url}</code>",
+        "info_rank": "📊 <b>Карманинский район (1-я четв. CHSB · 26 школ)</b>\n• В области: <b>7-е место (76.1%)</b>\n• Зелёная: 10 | Жёлтая: 10 | Красная: 6\n\nПодробнее: {url}",
+        "info_abitur": "🎓 <b>Карта абитуриента (189.0 балла · 90 вопросов)</b>\n• 3 обязательных предмета: 30 вопросов (33.0 балла)\n• 2 предмета по выбору: 60 вопросов (156.0 балла)\n\nНачать тест: {url}",
+        "info_xorijiy": "🌍 <b>Конкурс иностранных языков</b>\n• 2 команды (по 5 участников), тест из 30 вопросов (50.0 балла).\n\nОткрыть: {url}",
+        "info_help": "Адрес платформы: {url}\nИспользуйте /start для открытия меню.",
+        "lang_saved": "Язык сохранён: Русский 🇷🇺",
+    },
+}
+
+
+def get_user_lang(user_id: int) -> str:
+    lang = user_languages.get(user_id)
+    if lang in I18N_BOT:
+        return lang
+    u = registered_users.get(user_id)
+    if u and u.get("lang") in I18N_BOT:
+        return u["lang"]
+    return "uz"
+
+
+def tr_bot(user_id: int, key: str, **kwargs) -> str:
+    lang = get_user_lang(user_id)
+    text = I18N_BOT.get(lang, I18N_BOT["uz"]).get(key, I18N_BOT["uz"].get(key, ""))
+    return text.format(**kwargs) if kwargs else text
+
+
+def web_app_url_for_lang(lang: str) -> str:
+    sep = "&" if "?" in APP_URL else "?"
+    safe = lang if lang in I18N_BOT else "uz"
+    return f"{APP_URL}{sep}lang={safe}"
+
+
+def language_select_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🇬🇧 English", callback_data="set_lang_en"),
+                InlineKeyboardButton(text="🇩🇪 Deutsch", callback_data="set_lang_de"),
+            ],
+            [
+                InlineKeyboardButton(text="🇫🇷 Français", callback_data="set_lang_fr"),
+                InlineKeyboardButton(text="🇷🇺 Русский", callback_data="set_lang_ru"),
+            ],
+            [
+                InlineKeyboardButton(text="🇺🇿 O'zbekcha", callback_data="set_lang_uz"),
+            ],
+        ]
+    )
+
+
 def is_admin_user(user_id: int) -> bool:
     return user_id in authenticated_admins or user_id in ADMIN_IDS
 
 
-def main_menu_keyboard() -> InlineKeyboardMarkup:
+def main_menu_keyboard(lang: str = "uz") -> InlineKeyboardMarkup:
+    t = I18N_BOT.get(lang, I18N_BOT["uz"])
     buttons = [
         [
             InlineKeyboardButton(
-                text="🌐 Platformani ochish (Web App)",
-                web_app=WebAppInfo(url=APP_URL),
+                text=t["btn_open"],
+                web_app=WebAppInfo(url=web_app_url_for_lang(lang)),
             )
         ],
         [
-            InlineKeyboardButton(
-                text="📊 Maktablar reytingi (1-chorak)",
-                callback_data="info_ranking",
-            ),
-            InlineKeyboardButton(
-                text="🎓 Abituriyent kartasi",
-                callback_data="info_abitur",
-            ),
+            InlineKeyboardButton(text=t["btn_rank"], callback_data="info_ranking"),
+            InlineKeyboardButton(text=t["btn_abitur"], callback_data="info_abitur"),
         ],
         [
-            InlineKeyboardButton(
-                text="🌍 Xorijiy til tanlovi",
-                callback_data="info_xorijiy",
-            ),
-            InlineKeyboardButton(
-                text="ℹ️ Yordam",
-                callback_data="info_help",
-            ),
+            InlineKeyboardButton(text=t["btn_lang_contest"], callback_data="info_xorijiy"),
+            InlineKeyboardButton(text=t["btn_help"], callback_data="info_help"),
+        ],
+        [
+            InlineKeyboardButton(text=t["btn_change_lang"], callback_data="open_lang_picker"),
         ],
     ]
     return InlineKeyboardMarkup(inline_keyboard=buttons)
@@ -5512,65 +6860,81 @@ def main_menu_keyboard() -> InlineKeyboardMarkup:
 def admin_menu_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="📥 Excel hisobotni yuklab olish (.xls)",
-                    callback_data="admin_export_xls",
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text="🤖 Rahbarlar AI tahlili",
-                    callback_data="admin_leaders_ai",
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text="📊 Umumiy statistika",
-                    callback_data="admin_stats",
-                )
-            ],
+            [InlineKeyboardButton(text="📥 Excel hisobotni yuklab olish (.xls)", callback_data="admin_export_xls")],
+            [InlineKeyboardButton(text="🤖 Rahbarlar AI tahlili", callback_data="admin_leaders_ai")],
+            [InlineKeyboardButton(text="📊 Umumiy statistika", callback_data="admin_stats")],
         ]
     )
 
 
-def role_select_keyboard() -> InlineKeyboardMarkup:
+def role_select_keyboard(lang: str = "uz") -> InlineKeyboardMarkup:
+    t = I18N_BOT.get(lang, I18N_BOT["uz"])
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="👨‍🎓 O'quvchi", callback_data="reg_role_O'quvchi")],
-            [InlineKeyboardButton(text="👩‍🏫 O'qituvchi", callback_data="reg_role_O'qituvchi")],
-            [InlineKeyboardButton(text="🧑‍💼 Maktab rahbari", callback_data="reg_role_Maktab rahbari")],
+            [InlineKeyboardButton(text=t["role_student"], callback_data="reg_role_O'quvchi")],
+            [InlineKeyboardButton(text=t["role_teacher"], callback_data="reg_role_O'qituvchi")],
+            [InlineKeyboardButton(text=t["role_leader"], callback_data="reg_role_Maktab rahbari")],
         ]
     )
 
 
-async def prompt_registration(message: Message, state: FSMContext) -> None:
+async def prompt_registration(message: Message, state: FSMContext, lang: str = "uz") -> None:
     await state.clear()
+    await state.update_data(lang=lang)
     await state.set_state(RegState.full_name)
-    await message.answer(
-        "Assalomu alaykum! <b>Karmana Tumani Ta'lim Sifati Platformasi</b> botiga xush kelibsiz.\n\n"
-        "Platformadan foydalanish uchun avval ro'yxatdan o'ting.\n"
-        "1/3. <b>Familiya va ismingizni</b> kiriting:",
-        parse_mode="HTML",
-    )
+    t = I18N_BOT.get(lang, I18N_BOT["uz"])
+    await message.answer(t["welcome_reg"], parse_mode="HTML")
 
 
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext) -> None:
-    user_id = message.from_user.id
+    await state.clear()
+    await message.answer(
+        "🌐 Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык:",
+        reply_markup=language_select_keyboard(),
+    )
+
+
+@router.callback_query(F.data == "open_lang_picker")
+async def cb_open_lang_picker(callback: CallbackQuery) -> None:
+    if callback.message:
+        await callback.message.answer(
+            "🌐 Tilni tanlang / Choose language / Sprache wählen / Choisissez la langue / Выберите язык:",
+            reply_markup=language_select_keyboard(),
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("set_lang_"))
+async def cb_set_lang(callback: CallbackQuery, state: FSMContext) -> None:
+    lang = callback.data.replace("set_lang_", "", 1)
+    if lang not in I18N_BOT:
+        lang = "uz"
+    user_id = callback.from_user.id
+    user_languages[user_id] = lang
+    if user_id in registered_users:
+        registered_users[user_id]["lang"] = lang
+    save_data_store()
+
+    t = I18N_BOT[lang]
+    await callback.answer(t["lang_saved"])
+    if not callback.message:
+        return
+
     if user_id in registered_users:
         await state.clear()
         u = registered_users[user_id]
-        await message.answer(
-            f"Xush kelibsiz, <b>{html.escape(u['full_name'])}</b>!\n"
-            f"🏫 Maktab: <b>{u['school']}-maktab</b> | 👤 Rol: <b>{html.escape(u['role'])}</b>\n\n"
-            "Quyidagi bo'limlardan birini tanlang:",
-            reply_markup=main_menu_keyboard(),
+        role_label = t.get(
+            {"O'quvchi": "role_student", "O'qituvchi": "role_teacher", "Maktab rahbari": "role_leader"}.get(u.get("role", ""), "role_student"),
+            u.get("role", ""),
+        )
+        await callback.message.answer(
+            t["welcome_back"].format(name=html.escape(u["full_name"]), school=u["school"], role=html.escape(role_label)),
+            reply_markup=main_menu_keyboard(lang),
             parse_mode="HTML",
         )
-        return
-
-    await prompt_registration(message, state)
+    else:
+        await prompt_registration(callback.message, state, lang)
 
 
 @router.message(Command("admin"))
@@ -5582,8 +6946,7 @@ async def cmd_admin(message: Message) -> None:
 
     if not is_admin_user(user_id):
         await message.answer(
-            "🔐 Admin paneliga kirish uchun PIN kod bilan yozing:\n"
-            "<code>/admin PIN_KOD</code>",
+            "🔐 Admin paneliga kirish uchun PIN kod bilan yozing:\n<code>/admin PIN_KOD</code>",
             parse_mode="HTML",
         )
         return
@@ -5651,8 +7014,7 @@ async def cb_admin_leaders_ai(callback: CallbackQuery) -> None:
     for idx, rec in enumerate(leader_rows[:5], start=1):
         if callback.message:
             await callback.message.answer(
-                f"🤖 <b>Maktab rahbari #{idx} — AI tahlil</b>\n\n"
-                + build_leader_ai_summary_text(rec),
+                f"🤖 <b>Maktab rahbari #{idx} — AI tahlil</b>\n\n" + build_leader_ai_summary_text(rec),
                 parse_mode="HTML",
             )
     if len(leader_rows) > 5 and callback.message:
@@ -5664,97 +7026,85 @@ async def cb_admin_leaders_ai(callback: CallbackQuery) -> None:
 
 @router.message(RegState.full_name)
 async def reg_full_name(message: Message, state: FSMContext) -> None:
+    user_id = message.from_user.id
+    lang = get_user_lang(user_id)
     name = (message.text or "").strip()
     if len(name) < 3:
-        await message.answer("Iltimos, familiya va ismingizni to'liqroq kiriting (kamida 3 ta belgi):")
+        await message.answer(tr_bot(user_id, "name_err"))
         return
-    await state.update_data(full_name=name)
+    await state.update_data(full_name=name, lang=lang)
     await state.set_state(RegState.school)
-    await message.answer(
-        "2/3. <b>Maktabingiz raqamini</b> kiriting (1 dan 33 gacha son):",
-        parse_mode="HTML",
-    )
+    await message.answer(tr_bot(user_id, "ask_school"), parse_mode="HTML")
 
 
 @router.message(RegState.school)
 async def reg_school(message: Message, state: FSMContext) -> None:
+    user_id = message.from_user.id
+    lang = get_user_lang(user_id)
     text = (message.text or "").strip()
     if not text.isdigit() or not (1 <= int(text) <= 33):
-        await message.answer("Iltimos, <b>1 dan 33 gacha</b> bo'lgan maktab raqamini kiriting:", parse_mode="HTML")
+        await message.answer(tr_bot(user_id, "school_err"), parse_mode="HTML")
         return
-    await state.update_data(school=int(text))
+    await state.update_data(school=int(text), lang=lang)
     await state.set_state(RegState.role)
-    await message.answer(
-        "3/3. <b>Rolingizni</b> tanlang:",
-        reply_markup=role_select_keyboard(),
-        parse_mode="HTML",
-    )
+    await message.answer(tr_bot(user_id, "ask_role"), reply_markup=role_select_keyboard(lang), parse_mode="HTML")
 
 
 @router.callback_query(RegState.role, F.data.startswith("reg_role_"))
 async def reg_role(callback: CallbackQuery, state: FSMContext) -> None:
     role = callback.data.replace("reg_role_", "", 1)
+    user_id = callback.from_user.id
+    lang = get_user_lang(user_id)
+    t = I18N_BOT[lang]
     data = await state.get_data()
     if not data.get("full_name") or not data.get("school"):
-        await callback.answer("Ma'lumotlar topilmadi, qaytadan boshlang.", show_alert=True)
+        await callback.answer(t["reg_restart"], show_alert=True)
         if callback.message:
-            await prompt_registration(callback.message, state)
+            await prompt_registration(callback.message, state, lang)
         return
 
-    user_id = callback.from_user.id
     username = f"@{callback.from_user.username}" if callback.from_user.username else "—"
     registered_users[user_id] = {
         "full_name": data["full_name"],
         "school": data["school"],
         "role": role,
+        "lang": lang,
         "username": username,
         "registered_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     }
+    user_languages[user_id] = lang
     save_data_store()
     await state.clear()
+    role_label = t.get(
+        {"O'quvchi": "role_student", "O'qituvchi": "role_teacher", "Maktab rahbari": "role_leader"}.get(role, "role_student"),
+        role,
+    )
     if callback.message:
         await callback.message.edit_text(
-            f"✅ <b>Ro'yxatdan o'tish muvaffaqiyatli yakunlandi!</b>\n\n"
-            f"👤 F.I.Sh: <b>{html.escape(data['full_name'])}</b>\n"
-            f"🏫 Maktab: <b>{data['school']}-maktab</b>\n"
-            f"📌 Rol: <b>{html.escape(role)}</b>\n\n"
-            "Endi barcha bo'limlardan foydalanishingiz mumkin:",
-            reply_markup=main_menu_keyboard(),
+            t["reg_done"].format(name=html.escape(data["full_name"]), school=data["school"], role=html.escape(role_label)),
+            reply_markup=main_menu_keyboard(lang),
             parse_mode="HTML",
         )
-    await callback.answer("Muvaffaqiyatli ro'yxatdan o'tdingiz!")
+    await callback.answer(t["reg_toast"])
 
 
 @router.message(Command("help"))
 async def cmd_help(message: Message) -> None:
-    await message.answer(
-        "<b>Buyruqlar:</b>\n"
-        "/start — Asosiy menyu va veb-platforma\n"
-        "/admin — Admin paneli (Excel hisobot va AI tahlil)\n"
-        "/status — Servis holati\n"
-        "/help — Yordam",
-        parse_mode="HTML",
-    )
+    await message.answer(tr_bot(message.from_user.id, "help"), parse_mode="HTML")
 
 
 @router.message(Command("status"))
 async def cmd_status(message: Message) -> None:
-    await message.answer(
-        f"✅ Bot va veb-server ishlamoqda.\nManzil: <code>{APP_URL}</code>",
-        parse_mode="HTML",
-    )
+    lang = get_user_lang(message.from_user.id)
+    await message.answer(tr_bot(message.from_user.id, "status", url=web_app_url_for_lang(lang)), parse_mode="HTML")
 
 
 @router.callback_query(F.data == "info_ranking")
 async def cb_ranking(callback: CallbackQuery) -> None:
+    lang = get_user_lang(callback.from_user.id)
     if callback.message:
         await callback.message.answer(
-            "📊 <b>Karmana tumani (1-chorak CHSB · 26 yangi baholash maktabi)</b>\n"
-            "• Viloyat reytingida: <b>7-o'rin (76.1%)</b>\n"
-            "• Yashil (≥80.0%): 10 ta maktab\n"
-            "• Sariq (70.0–79.9%): 10 ta maktab\n"
-            "• Qizil (&lt;70.0%): 6 ta maktab\n\n"
-            f"Batafsil jadval: {APP_URL}",
+            tr_bot(callback.from_user.id, "info_rank", url=web_app_url_for_lang(lang)),
             parse_mode="HTML",
         )
     await callback.answer()
@@ -5762,12 +7112,10 @@ async def cb_ranking(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "info_abitur")
 async def cb_abitur(callback: CallbackQuery) -> None:
+    lang = get_user_lang(callback.from_user.id)
     if callback.message:
         await callback.message.answer(
-            "🎓 <b>Abituriyent Kartasi (189.0 ball · 90 savol)</b>\n"
-            "• 3 ta majburiy fan: 30 savol (33.0 ball)\n"
-            "• 2 ta Tanlov fan: 60 savol (93.0 + 63.0 = 156.0 ball)\n\n"
-            f"Sinovni boshlash: {APP_URL}",
+            tr_bot(callback.from_user.id, "info_abitur", url=web_app_url_for_lang(lang)),
             parse_mode="HTML",
         )
     await callback.answer()
@@ -5775,12 +7123,10 @@ async def cb_abitur(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "info_xorijiy")
 async def cb_xorijiy(callback: CallbackQuery) -> None:
+    lang = get_user_lang(callback.from_user.id)
     if callback.message:
         await callback.message.answer(
-            "🌍 <b>Xorijiy Til Tanlovi va Laboratoriya</b>\n"
-            "• 1- va 2-jamoalar (5 a'zodan), 30 savollik ingliz tili testi (50.0 ball) "
-            "va lug'at/grammatika laboratoriyasi.\n\n"
-            f"Tanlovni ochish: {APP_URL}",
+            tr_bot(callback.from_user.id, "info_xorijiy", url=web_app_url_for_lang(lang)),
             parse_mode="HTML",
         )
     await callback.answer()
@@ -5788,11 +7134,9 @@ async def cb_xorijiy(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "info_help")
 async def cb_help(callback: CallbackQuery) -> None:
+    lang = get_user_lang(callback.from_user.id)
     if callback.message:
-        await callback.message.answer(
-            f"Platforma manzili: {APP_URL}\n"
-            "Savol yoki takliflar bo'lsa, /start buyrug'i orqali menyuni oching.",
-        )
+        await callback.message.answer(tr_bot(callback.from_user.id, "info_help", url=web_app_url_for_lang(lang)))
     await callback.answer()
 
 
