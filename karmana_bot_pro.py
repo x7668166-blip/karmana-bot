@@ -6519,6 +6519,135 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
     // UI text-node dictionary for buttons, headings, tabs, badges, labels
     const UI_EXACT_I18N = [
+      ["1-CHORAK CHSB · 26 YANGI BAHOLASH MAKTABI · VILOYATDA 7-O'RIN (76,1%)", {
+        en: "Q1 CHSB · 26 NEW ASSESSMENT SCHOOLS · 7TH IN REGION (76.1%)",
+        de: "Q1 CHSB · 26 SCHULEN NEUE BEWERTUNG · 7. IN REGION (76,1%)",
+        fr: "T1 CHSB · 26 ÉCOLES NOUVELLE ÉVAL. · 7E RÉGION (76,1%)",
+        ru: "1-Я ЧЕТВ. CHSB · 26 ШКОЛ НОВОЙ ОЦЕНКИ · 7-Е МЕСТО В ОБЛ. (76,1%)",
+        tr: "1. ÇEYREK CHSB · 26 YENİ DEĞERLENDİRME OKULU · BÖLGEDE 7. (%76,1)"
+      }],
+      ["Mezon: Yashil (≥ 80.0%) · Sariq (70.0% – 79.9%) · Qizil (< 70.0%) · Tuman o'rtachasi: 76,1% (Viloyatda 7-o'rin).", {
+        en: "Criteria: Green (≥ 80.0%) · Yellow (70.0% – 79.9%) · Red (< 70.0%) · District average: 76.1% (7th in region).",
+        de: "Kriterien: Grün (≥ 80,0%) · Gelb (70,0% – 79,9%) · Rot (< 70,0%) · Bezirksdurchschnitt: 76,1% (7. Platz).",
+        fr: "Critères : Vert (≥ 80,0%) · Jaune (70,0% – 79,9%) · Rouge (< 70,0%) · Moyenne district : 76,1% (7e).",
+        ru: "Критерии: Зелёная (≥ 80,0%) · Жёлтая (70,0% – 79,9%) · Красная (< 70,0%) · Среднее по району: 76,1% (7-е место).",
+        tr: "Ölçütler: Yeşil (≥ %80,0) · Sarı (%70,0 – %79,9) · Kırmızı (< %70,0) · İlçe ortalaması: %76,1 (Bölgede 7.)."
+      }],
+      ["NAVOIY VILOYATI · TUMAN / SHAHARLAR KESIMIDA NATIJALAR (1-CHORAK)", {
+        en: "NAVOI REGION · RESULTS BY DISTRICT / CITY (Q1)",
+        de: "REGION NAVOIY · ERGEBNISSE NACH BEZIRK / STADT (Q1)",
+        fr: "RÉGION DE NAVOÏ · RÉSULTATS PAR DISTRICT / VILLE (T1)",
+        ru: "НАВОИЙСКАЯ ОБЛАСТЬ · РЕЗУЛЬТАТЫ ПО РАЙОНАМ И ГОРОДАМ (1-Я ЧЕТВ.)",
+        tr: "NAVOİY BÖLGESİ · İLÇE / ŞEHİR BAZINDA SONUÇLAR (1. ÇEYREK)"
+      }],
+      ["Karmana vs Viloyat (1-chorak)", {
+        en: "Karmana vs Region (Q1)",
+        de: "Karmana vs. Region (Q1)",
+        fr: "Karmana vs Région (T1)",
+        ru: "Кармана vs Область (1-я четв.)",
+        tr: "Karmana / Bölge (1. Çeyrek)"
+      }],
+      ["O'rni: 7 / 10 · Umumiy: 76.1%", {
+        en: "Rank: 7 / 10 · Overall: 76.1%",
+        de: "Rang: 7 / 10 · Gesamt: 76,1%",
+        fr: "Rang : 7 / 10 · Global : 76,1%",
+        ru: "Место: 7 / 10 · Общий: 76,1%",
+        tr: "Sıra: 7 / 10 · Genel: %76,1"
+      }],
+      ["Viloyat o'rtachasi: 78.0% (-1.9% farq)", {
+        en: "Region average: 78.0% (-1.9% diff)",
+        de: "Regionsdurchschnitt: 78,0% (-1,9% Diff.)",
+        fr: "Moyenne régionale : 78,0% (-1,9% d'écart)",
+        ru: "Среднее по области: 78,0% (-1,9% разница)",
+        tr: "Bölge ortalaması: %78,0 (-%1,9 fark)"
+      }],
+      ["SARIQ BO'LIM · 189.0 ball · 90 savol", {
+        en: "YELLOW SECTION · 189.0 pts · 90 questions",
+        de: "GELBER BEREICH · 189.0 Pkt · 90 Fragen",
+        fr: "SECTION JAUNE · 189.0 pts · 90 questions",
+        ru: "ЖЁЛТЫЙ РАЗДЕЛ · 189.0 балла · 90 вопросов",
+        tr: "SARI BÖLÜM · 189.0 puan · 90 soru"
+      }],
+      ["O'zingiz 3 ta majburiy fan (har biri 10×1.1 = 11.0 ball, jami 33.0 ball) va 2 ta Tanlov fan (1-fan: 30×3.1 = 93.0 ball, 2-fan: 30×2.1 = 63.0 ball, jami 156.0 ball) hamda kirishni istagan OTM nomini tanlang.", {
+        en: "Choose 3 mandatory subjects (10×1.1 = 11.0 pts each, 33.0 total), 2 elective subjects (1st: 30×3.1 = 93.0 pts, 2nd: 30×2.1 = 63.0 pts, 156.0 total), and your target university.",
+        de: "Wählen Sie 3 Pflichtfächer (je 10×1,1 = 11,0 Pkt, gesamt 33,0), 2 Wahlfächer (1.: 93,0 Pkt, 2.: 63,0 Pkt, gesamt 156,0) und Ihre Wunschuniversität.",
+        fr: "Choisissez 3 matières obligatoires (33,0 pts), 2 matières au choix (93,0 + 63,0 = 156,0 pts) et votre université cible.",
+        ru: "Выберите 3 обязательных предмета (по 10×1,1 = 11,0 б., итого 33,0 б.), 2 предмета по выбору (1-й: 93,0 б., 2-й: 63,0 б., итого 156,0 б.) и желаемый вуз.",
+        tr: "3 zorunlu ders (toplam 33,0 puan), 2 seçmeli ders (93,0 + 63,0 = 156,0 puan) ve hedef üniversitenizi seçin."
+      }],
+      ["3 ta Majburiy fan (har biri 10 savol × 1.1 ball = 11.0 ball)", {
+        en: "3 Mandatory Subjects (10 questions × 1.1 pts = 11.0 pts each)",
+        de: "3 Pflichtfächer (je 10 Fragen × 1,1 Pkt = 11,0 Pkt)",
+        fr: "3 matières obligatoires (10 q × 1,1 pt = 11,0 pts chacune)",
+        ru: "3 обязательных предмета (по 10 вопр. × 1,1 б. = 11,0 б.)",
+        tr: "3 Zorunlu Ders (her biri 10 soru × 1,1 p. = 11,0 puan)"
+      }],
+      ["2 ta Tanlov fan (156.0 ball)", {
+        en: "2 Elective Subjects (156.0 pts)",
+        de: "2 Wahlfächer (156,0 Pkt)",
+        fr: "2 matières au choix (156,0 pts)",
+        ru: "2 предмета по выбору (156,0 балла)",
+        tr: "2 Seçmeli Ders (156,0 puan)"
+      }],
+      ["3 ta majburiy fan, 2 ta farqli Tanlov fan va maqsad OTM ni kiriting.", {
+        en: "Select 3 mandatory subjects, 2 different elective subjects, and enter your target university.",
+        de: "Wählen Sie 3 Pflichtfächer, 2 verschiedene Wahlfächer und geben Sie Ihre Wunschuniversität ein.",
+        fr: "Sélectionnez 3 matières obligatoires, 2 matières au choix différentes et saisissez votre université cible.",
+        ru: "Выберите 3 обязательных предмета, 2 разных предмета по выбору и укажите целевой вуз.",
+        tr: "3 zorunlu ders, 2 farklı seçmeli ders ve hedef üniversiteyi girin."
+      }],
+      ["Kutilmoqda", { en: "Pending", de: "Ausstehend", fr: "En attente", ru: "Ожидается", tr: "Bekleniyor" }],
+      ["Yakuniy ko'rsatkich (100.0)", { en: "Final Score (100.0)", de: "Endergebnis (100.0)", fr: "Score final (100.0)", ru: "Итоговый показатель (100.0)", tr: "Sonuç Puanı (100.0)" }],
+      ["50.0 jamoa testi + 50.0 maktab indikatori", { en: "50.0 team test + 50.0 school indicator", de: "50,0 Teamtest + 50,0 Schulindikator", fr: "50,0 test équipe + 50,0 indicateur école", ru: "50,0 тест команды + 50,0 индикатор школы", tr: "50,0 takım testi + 50,0 okul göstergesi" }],
+      ["Lug'at sprinti, savol-javob, grammatika konstruktori va zerikishga qarshi tezkor o'yinlar.", {
+        en: "Vocabulary sprint, Q&A, grammar builder, and fast interactive mini-games.",
+        de: "Vokabel-Sprint, Frage-Antwort, Grammatik-Trainer und schnelle Mini-Spiele.",
+        fr: "Sprint vocabulaire, Q&R, atelier de grammaire et mini-jeux rapides.",
+        ru: "Словарь-спринт, вопрос-ответ, конструктор грамматики и быстрые мини-игры.",
+        tr: "Kelime sprinti, soru-cevap, dilbilgisi yapıcı ve hızlı mini oyunlar."
+      }],
+      ["Abituriyent Kartasi · 189.0 ball (Sariq)", {
+        en: "Applicant Card · 189.0 pts (Yellow)",
+        de: "Bewerberkarte · 189,0 Pkt (Gelb)",
+        fr: "Fiche Candidat · 189,0 pts (Jaune)",
+        ru: "Карта абитуриента · 189,0 балла (Жёлтая)",
+        tr: "Aday Kartı · 189,0 puan (Sarı)"
+      }],
+      ["Xorijiy Til Tanlovi · 100.0 ball (Binafsha)", {
+        en: "Foreign Language Challenge · 100.0 pts (Purple)",
+        de: "Fremdsprachen-Wettbewerb · 100,0 Pkt (Lila)",
+        fr: "Concours de langues · 100,0 pts (Violet)",
+        ru: "Конкурс иностранных языков · 100,0 балла (Фиолет.)",
+        tr: "Yabancı Dil Yarışması · 100,0 puan (Mor)"
+      }],
+      ["33 Maktab & Viloyat Reytingi (Ko'k)", {
+        en: "33 Schools & Regional Ranking (Blue)",
+        de: "33 Schulen & Regionalranking (Blau)",
+        fr: "33 écoles & Classement régional (Bleu)",
+        ru: "Рейтинг 33 школ и области (Синий)",
+        tr: "33 Okul ve Bölge Sıralaması (Mavi)"
+      }],
+      ["Maktab raqami yoki nomini qidiring...", {
+        en: "Search school number or name...",
+        de: "Schulnummer oder Name suchen...",
+        fr: "Rechercher par numéro ou nom...",
+        ru: "Поиск по номеру или названию школы...",
+        tr: "Okul numarası veya adı ara..."
+      }],
+      ["Tuman yoki shaharni qidiring...", {
+        en: "Search district or city...",
+        de: "Bezirk oder Stadt suchen...",
+        fr: "Rechercher un district ou une ville...",
+        ru: "Поиск района или города...",
+        tr: "İlçe veya şehir ara..."
+      }],
+      ["Masalan: Toshkent axborot texnologiyalari universiteti (TATU) yoki Navoiy davlat universiteti", {
+        en: "e.g., Tashkent University of Information Technologies (TUIT) or Navoi State University",
+        de: "z. B. Universität für Informationstechnologie Taschkent (TUIT) oder Staatliche Universität Navoiy",
+        fr: "ex. : Université des technologies de l'information de Tachkent (TUIT) ou Université d'État de Navoï",
+        ru: "Например: Ташкентский университет информационных технологий (ТУИТ) или Навоийский госуниверситет",
+        tr: "Örn: Taşkent Bilgi Teknolojileri Üniversitesi (TUIT) veya Navoiy Devlet Üniversitesi"
+      }],
       ["Bosh menyu", { en: "Main menu", de: "Hauptmenü", fr: "Menu principal", ru: "Главное меню", tr: "Ana menü" }],
       ["Qayta boshlash", { en: "Restart", de: "Neu starten", fr: "Recommencer", ru: "Начать заново", tr: "Yeniden başla" }],
       ["Keyingi savol →", { en: "Next question →", de: "Nächste Frage →", fr: "Question suivante →", ru: "Следующий вопрос →", tr: "Sonraki soru →" }],
@@ -6753,11 +6882,72 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       if (newAss) s = s.replace(/Yangi baholash/gi, newAss);
       if (tradAss) s = s.replace(/An'anaviy baholash/gi, tradAss);
       if (schoolWord) s = s.replace(/\bmaktab\b/gi, schoolWord);
+      const qLblTop = { en: "QUESTION", de: "FRAGE", fr: "QUESTION", ru: "ВОПРОС", tr: "SORU" }[lang];
+      const sLblTop = { en: "SCORE", de: "PUNKTE", fr: "SCORE", ru: "БАЛЛ", tr: "PUAN" }[lang];
+      if (qLblTop && sLblTop) s = s.replace(/SAVOL\s+(\d+\s*\/\s*\d+)\s*·\s*BALL:\s*(\d+)/gi, `${qLblTop} $1 · ${sLblTop}: $2`);
       if (qWord) s = s.replace(/\bsavol\b/gi, qWord);
       if (ptsWord) s = s.replace(/\bball\b/gi, ptsWord);
       if (pcsWord !== undefined) s = s.replace(/\b(\d+)\s+ta\b/gi, pcsWord ? `$1 ${pcsWord}` : "$1");
       if (cityTpl) s = s.replace(/([A-Za-z'‘`]+)\s+shahri/g, cityTpl);
       if (distTpl) s = s.replace(/([A-Za-z'‘`]+)\s+tumani/g, distTpl);
+
+      // Extra screenshot patterns
+      const peopleWord = { en: "participants", de: "Teilnehmer", fr: "participants", ru: "чел.", tr: "kişi" }[lang];
+      const streakWord = { en: "day streak", de: "Tage Serie", fr: "jours de série", ru: "дн. подряд", tr: "günlük seri" }[lang];
+      const qLabel = { en: "QUESTION", de: "FRAGE", fr: "QUESTION", ru: "ВОПРОС", tr: "SORU" }[lang];
+      const sLabel = { en: "SCORE", de: "PUNKTE", fr: "SCORE", ru: "БАЛЛ", tr: "PUAN" }[lang];
+      const synTpl = {
+        en: 'Which is the correct synonym of "$1"?',
+        de: 'Was ist das richtige Synonym für „$1“?',
+        fr: 'Quel est le synonyme correct de « $1 » ?',
+        ru: 'Какой правильный синоним слова «$1»?',
+        tr: '"$1" kelimesinin doğru eş anlamlısı hangisidir?'
+      }[lang];
+      const antTpl = {
+        en: 'Which is the correct antonym of "$1"?',
+        de: 'Was ist das richtige Antonym für „$1“?',
+        fr: 'Quel est l\'antonyme correct de « $1 » ?',
+        ru: 'Какой правильный антоним слова «$1»?',
+        tr: '"$1" kelimesinin doğru zıt anlamlısı hangisidir?'
+      }[lang];
+      const meaningTpl = {
+        en: 'What is the correct meaning of "$1"?',
+        de: 'Was bedeutet „$1“?',
+        fr: 'Que signifie « $1 » ?',
+        ru: 'Что означает слово «$1»?',
+        tr: '"$1" kelimesinin anlamı nedir?'
+      }[lang];
+      const regSentenceTpl = {
+        en: "$1 ($2 schools) ranked $3th in the region with an overall score of $4%. Use the buttons below to sort by column.",
+        de: "$1 ($2 Schulen) liegt mit $4% Gesamtergebnis auf Platz $3 in der Region. Nutzen Sie die Schaltflächen unten zum Sortieren.",
+        fr: "$1 ($2 écoles) se classe $3e de la région avec $4%. Utilisez les boutons ci-dessous pour trier par colonne.",
+        ru: "$1 ($2 школ) занимает $3-е место в области с общим результатом $4%. Используйте кнопки ниже для сортировки по столбцам.",
+        tr: "$1 ($2 okul) %$4 genel sonuçla bölgede $3. sıradadır. Sütunlara göre sıralamak için aşağıdaki düğmeleri kullanın."
+      }[lang];
+
+      if (peopleWord) s = s.replace(/\b(\d+)\s+nafar\b/gi, `$1 ${peopleWord}`);
+      if (streakWord) s = s.replace(/\b(\d+)\s+kunlik\s+seriya\b/gi, `$1 ${streakWord}`);
+      if (qLabel && sLabel) s = s.replace(/SAVOL\s+(\d+\s*\/\s*\d+)\s*·\s*BALL:\s*(\d+)/gi, `${qLabel} $1 · ${sLabel}: $2`);
+      if (synTpl) s = s.replace(/"([^"]+)"\s+so'zining\s+to'g'ri\s+sinonimi\s+qaysi\??/gi, synTpl);
+      if (antTpl) s = s.replace(/"([^"]+)"\s+so'zining\s+to'g'ri\s+antonimi\s+qaysi\??/gi, antTpl);
+      if (meaningTpl) s = s.replace(/"([^"]+)"\s+so'zining\s+ma'nosi\s+nima\??/gi, meaningTpl);
+      if (regSentenceTpl) {
+        s = s.replace(
+          /(.+?)\s*\((\d+)\s+(?:maktab|school|Schule|école|школа|okul)\)\s+(\d+(?:\.\d+)?)%\s+umumiy\s+natija\s+bilan\s+viloyatda\s+(\d+)-o'rinda\s+qayd\s+etilgan\.\s*Ustun\s+bo'yicha\s+tartiblash\s+uchun\s+quyidagi\s+tugmalardan\s+foydalaning\./i,
+          (_, dist, cnt, pct, rk) => regSentenceTpl.replace("$1", dist).replace("$2", cnt).replace("$3", rk).replace("$4", pct)
+        );
+      }
+      // Also translate standalone school/team number inside badges even with middle dot
+      const badgeAge = { en: "y/o", de: "J.", fr: "ans", ru: "лет", tr: "yaş" }[lang];
+      const studentWord = { en: "Student", de: "Schüler", fr: "Élève", ru: "Ученик", tr: "Öğrenci" }[lang];
+      const teacherWord = { en: "Teacher", de: "Lehrkraft", fr: "Enseignant", ru: "Учитель", tr: "Öğretmen" }[lang];
+      const leaderWord = { en: "School Leader", de: "Schulleitung", fr: "Direction", ru: "Руководитель", tr: "Okul Müdürü" }[lang];
+      if (studentWord) s = s.replace(/\bO'quvchi\b/g, studentWord);
+      if (teacherWord) s = s.replace(/\bO'qituvchi\b/g, teacherWord);
+      if (leaderWord) s = s.replace(/\bMaktab rahbari\b/g, leaderWord);
+      if (badgeAge) s = s.replace(/(\d+)\s+yosh\b/gi, `$1 ${badgeAge}`);
+
+      // Translate placeholder strings in UI_EXACT_I18N too!
       return s;
     }
 
@@ -6815,8 +7005,15 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         const origPh = __origPlaceholders.get(el).trim();
         if (safeLang === "uz") {
           el.setAttribute("placeholder", __origPlaceholders.get(el));
+          return;
+        }
+        const exactPh = UI_EXACT_I18N.find(([k]) => k === origPh);
+        if (exactPh && exactPh[1][safeLang]) {
+          el.setAttribute("placeholder", exactPh[1][safeLang]);
         } else if (__liveTrCache.has(`${safeLang}::${origPh}`)) {
           el.setAttribute("placeholder", __liveTrCache.get(`${safeLang}::${origPh}`));
+        } else {
+          el.setAttribute("placeholder", applyPatternTranslations(origPh, safeLang));
         }
       });
     }
