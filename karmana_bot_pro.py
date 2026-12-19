@@ -220,6 +220,31 @@ def init_sqlite_db() -> None:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_results_role ON test_results(role)")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS leader_test_sessions (
+                user_id INTEGER PRIMARY KEY,
+                current_idx INTEGER NOT NULL DEFAULT 0,
+                answers_json TEXT NOT NULL DEFAULT '{}',
+                questions_json TEXT NOT NULL DEFAULT '[]',
+                started_at TEXT NOT NULL
+            )
+            """
+        )
+        # Eski v5 jadval bo'lsa, questions_json ustunini xavfsiz qo'shish
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(leader_test_sessions)").fetchall()}
+        if "questions_json" not in cols:
+            conn.execute("ALTER TABLE leader_test_sessions ADD COLUMN questions_json TEXT NOT NULL DEFAULT '[]'")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS leader_question_reservations (
+                signature TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                assigned_at TEXT NOT NULL
+            )
+            """
+        )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_daily_log_date ON daily_quiz_log(quiz_date)")
         conn.commit()
 
@@ -10621,6 +10646,22 @@ def main_menu_keyboard(lang: str = "uz", user_id: int | None = None) -> InlineKe
             InlineKeyboardButton(text=t["btn_help"], callback_data="info_help"),
         ],
     ]
+    is_leader_or_admin = False
+    if user_id is not None:
+        if is_admin_user(user_id):
+            is_leader_or_admin = True
+        elif (registered_users.get(user_id) or {}).get("role") == "Maktab rahbari":
+            is_leader_or_admin = True
+    if is_leader_or_admin:
+        leader_btn_txt = {
+            "uz": "🧑‍💼 Rahbar testi (50 savol · 100 ball)",
+            "en": "🧑‍💼 Leader Test (50 Q · 100 pts)",
+            "de": "🧑‍💼 Schulleitungstest (50 Fragen)",
+            "fr": "🧑‍💼 Test Direction (50 Q · 100 pts)",
+            "ru": "🧑‍💼 Тест руководителя (50 вопр.)",
+            "tr": "🧑‍💼 Müdür Testi (50 soru · 100 puan)",
+        }.get(lang, "🧑‍💼 Rahbar testi (50 savol · 100 ball)")
+        buttons.append([InlineKeyboardButton(text=leader_btn_txt, callback_data="leader_test_start")])
     if user_id is not None and is_admin_user(user_id):
         buttons.append([InlineKeyboardButton(text=ext_labels[4], callback_data="open_admin_panel")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
@@ -12444,6 +12485,992 @@ async def daily_reminder_loop(bot: Bot) -> None:
         except Exception as exc:
             logging.warning("daily_reminder_loop xatolik: %s", exc)
         await asyncio.sleep(1500)
+
+
+# ===========================================================================
+# === V5: MAKTAB RAHBARI 50 SAVOLLIK DIAGNOSTIK TESTI (HAR BIRI 2 BALL = 100) ===
+# ===========================================================================
+LEADER_TEST_50_BANK: list[dict] = [
+    {
+        "cat": "Ta'lim muassasasini boshqarish",
+        "q": "Maktabning yillik rivojlanish rejasini tuzishda eng to'g'ri birinchi qadam qaysi?",
+        "opts": ['Faqat moliyaviy xarajatlarni yozib chiqish', 'Ota-onalar bilan maslahatlashmasdan yakka qaror chiqarish', "Joriy holatni SWOT va aniq ko'rsatkichlar asosida tahlil qilish", "O'tgan yilgi rejani sanasini o'zgartirib ko'chirish"],
+        "ans": 2,
+    },
+    {
+        "cat": "Ta'lim muassasasini boshqarish",
+        "q": 'Maktab ichki nazoratining asosiy strategik maqsadi nima?',
+        "opts": ["O'qituvchilardan kamchilik qidirib jarima qo'llash", 'Faqat yuqori tashkilot tekshiruviga tayyorlanish', "Qog'oz hujjatlar sonini ko'paytirish", "Ta'lim jarayonidagi bo'shliqlarni erta aniqlab, sifatni oshirishga ko'maklashish"],
+        "ans": 3,
+    },
+    {
+        "cat": "Ta'lim muassasasini boshqarish",
+        "q": "Direktor vazifalarni o'rinbosarlariga taqsimlashda (delegatsiya) nimaga amal qilishi kerak?",
+        "opts": ["Barcha muhim ishlarni faqat o'zi bajarishi", "Mas'uliyat bilan birga vakolat, muddat va aniq natija mezonini berish", "Vazifani og'zaki aytib, nazoratsiz qoldirish", 'Eng kam tajribali xodimga eng murakkab vazifani yuklash'],
+        "ans": 1,
+    },
+    {
+        "cat": "Ta'lim muassasasini boshqarish",
+        "q": "Maktab kengashi va pedagogik kengash qarorlari samarali bo'lishi uchun nima muhim?",
+        "opts": ["Faqat o'quv yili oxirida bir marta yig'ilish o'tkazish", 'Qarorlarni umumiy, noaniq jumlalar bilan yozish', 'Majlisda faqat direktor gapirishi', "Ma'lumotlarga asoslangan muhokama, mas'ul shaxs va ijro muddatini belgilash"],
+        "ans": 3,
+    },
+    {
+        "cat": "Ta'lim muassasasini boshqarish",
+        "q": 'Maktab byudjeti va moddiy-texnik resurslarini boshqarishda eng muhim tamoyil qaysi?',
+        "opts": ["Barcha mablag'ni yil oxirigacha ishlatmasdan ushlab turish", "Faqat tashqi ko'rinishga e'tibor berib, laboratoriyalarni e'tiborsiz qoldirish", "Shaffoflik, ustuvor ehtiyojlarga yo'naltirish va hisobdorlik", 'Resurslarni tasodifiy taqsimlash'],
+        "ans": 2,
+    },
+    {
+        "cat": "Ta'lim muassasasini boshqarish",
+        "q": 'Maktabda raqamli boshqaruv (eMaktab/Kundalik va h.k.) qanday foyda beradi?',
+        "opts": ['Ota-onalar bilan muloqotni cheklaydi', "Davomat, baholash va tahlilni real vaqtda ko'rib, tezkor qaror qabul qilish imkonini beradi", "Faqat o'qituvchilarning vaqtini oladi", "Metodik ishlar o'rnini to'liq egallaydi"],
+        "ans": 1,
+    },
+    {
+        "cat": "Ta'lim muassasasini boshqarish",
+        "q": "Favqulodda vaziyatda (xavfsizlik, yong'in, sog'liq bilan bog'liq holat) rahbarning birinchi harakati qanday bo'lishi kerak?",
+        "opts": ['Keyingi kun pedagogik kengashini kutish', "O'quvchilar va xodimlar xavfsizligini ta'minlab, mas'ul xizmatlarga zudlik bilan xabar berish", 'Avval ijtimoiy tarmoqqa post joylash', 'Holatni yashirishga harakat qilish'],
+        "ans": 1,
+    },
+    {
+        "cat": "O'quvchilar bilan ishlash",
+        "q": "O'quvchilarda o'qishga bo'lgan ichki motivatsiyani oshirishning eng samarali yo'li qaysi?",
+        "opts": ["Doimiy ravishda yomon baho bilan qo'rqitish", 'Faqat sinfdan tashqari tadbirlarni bekor qilish', 'Qiziqishlarga mos loyiha, ijobiy qayta aloqa va muvaffaqiyat muhitini yaratish', "Barcha o'quvchilarni bir xil qolipda solishtirish"],
+        "ans": 2,
+    },
+    {
+        "cat": "O'quvchilar bilan ishlash",
+        "q": "Iqtidorli o'quvchilar bilan ishlashda maktab rahbari nimalarni tashkil etishi lozim?",
+        "opts": ["Individual rivojlanish trayektoriyasi, fan to'garaklari va olimpiada mentorligini yo'lga qo'yish", 'Ularni boshqa fanlardan ozod qilish', "Ularni sinfdagi qolganlardan ajratib qo'yish", "Hech qanday qo'shimcha topshiriq bermaslik"],
+        "ans": 0,
+    },
+    {
+        "cat": "O'quvchilar bilan ishlash",
+        "q": "O'quvchilar davomati pasayib ketgan sinfda rahbar qanday yo'l tutishi maqsadga muvofiq?",
+        "opts": ["Hech qanday chora ko'rmaslik", "Sababini o'rganish, sinf rahbari, psixolog va ota-ona bilan hamkorlikda yechim topish", "O'quvchini darhol haydash haqida ogohlantirish", "Jurnalda davomatni o'zgartirib ko'rsatish"],
+        "ans": 1,
+    },
+    {
+        "cat": "O'quvchilar bilan ishlash",
+        "q": "O'quvchilar o'zini o'zi boshqarish tizimi (sardorlar kengashi) nimaga xizmat qiladi?",
+        "opts": ["O'quvchilar o'rtasida nazoratsizlik yaratishga", "Rahbariyat ishini to'liq almashtirishga", "O'quvchilarda mas'uliyat, liderlik va jamoaviy qaror qabul qilish ko'nikmasini shakllantirishga", 'Faqat tadbir bezash ishlariga'],
+        "ans": 2,
+    },
+    {
+        "cat": "O'quvchilar bilan ishlash",
+        "q": "Inklyuziv ta'lim muhitida alohida ehtiyojli o'quvchi uchun eng to'g'ri yondashuv qaysi?",
+        "opts": ["Uningsiz baholash mezonlarini o'zgartirmaslik", "Moslashtirilgan o'quv sharoiti, bag'rikeng muhit va individual qo'llab-quvvatlashni ta'minlash", 'Uni umumiy sinf tadbirlaridan chetlatish', "Boshqa o'quvchilarga undan uzoq yurishni aytish"],
+        "ans": 1,
+    },
+    {
+        "cat": "O'quvchilar bilan ishlash",
+        "q": "Yuqori sinf o'quvchilarini kasbga yo'naltirishda qaysi amaliyot eng foydali?",
+        "opts": ["Faqat devorga plakat osib qo'yish", 'Bu ishni faqat bitiruv kechasida eslash', "Qiziqish diagnostikasi, mutaxassislar bilan uchrashuvlar va oliy/kasb ta'limi ekskursiyalari", "Barcha o'quvchilarga bitta kasbni majburlab tavsiya qilish"],
+        "ans": 2,
+    },
+    {
+        "cat": "Tarbiyasi og'ir o'quvchilar",
+        "q": "Xulqida murakkablik bo'lgan (tarbiyasi og'ir) o'quvchi bilan ishlashni nimadan boshlash kerak?",
+        "opts": ['Darsdan chiqarib yuborishdan', 'Darhol ichki ishlar organlariga yuborishdan', "Xulq ortidagi asl sababni (oila, muhit, psixologik holat) maxfiy va hurmat bilan o'rganishdan", 'Butun maktab oldida tanbeh berishdan'],
+        "ans": 2,
+    },
+    {
+        "cat": "Tarbiyasi og'ir o'quvchilar",
+        "q": "Tarbiyasi og'ir o'quvchilar bilan profilaktik ishda eng samarali uchlik hamkorligi qaysi?",
+        "opts": ['Faqat ijtimoiy tarmoq orqali ogohlantirish', "Faqat sinf sardori va o'quvchining o'zi", 'Maktab (psixolog, sinf rahbari) — Oila (ota-ona) — Mahalla / mutaxassislar', 'Direktor — qorovul — kotiba'],
+        "ans": 2,
+    },
+    {
+        "cat": "Tarbiyasi og'ir o'quvchilar",
+        "q": "O'quvchining darsdan tashqari bo'sh vaqtini mazmunli tashkil etish qanday natija beradi?",
+        "opts": ["O'quvchini charchatib, o'zlashtirishni pasaytiradi", "Salbiy muhit ta'sirini kamaytiradi, sport/san'at/kasb orqali o'ziga ishonchni oshiradi", "Profilaktikaga hech qanday ta'siri yo'q", 'Faqat maktab xarajatlarini oshiradi'],
+        "ans": 1,
+    },
+    {
+        "cat": "Tarbiyasi og'ir o'quvchilar",
+        "q": "Maktabda bulling (zo'ravonlik va kamsitish) holati aniqlanganda rahbar qanday yo'l tutadi?",
+        "opts": ["Bolalar o'zlari kelishib oladi deb e'tibor bermaydi", "Jabrlanuvchini himoya qiladi, har ikki tomon bilan psixologik ish va ota-onalar bilan uchrashuv o'tkazadi", "Jabrlanuvchini boshqa sinfga ko'chirib, muammoni yopadi", 'Holatni sinf chatida muhokama qiladi'],
+        "ans": 1,
+    },
+    {
+        "cat": "Tarbiyasi og'ir o'quvchilar",
+        "q": "Tarbiyasi og'ir o'quvchining kichik ijobiy o'zgarishiga rahbar qanday munosabat bildirishi kerak?",
+        "opts": ["O'z vaqtida e'tirof etib rag'batlantirish va ijobiy xulqni mustahkamlash", 'Sinfdoshlari oldida mazax qilish', 'Eski xatolarini yana eslatib tanqid qilish', "E'tibor bermaslik, chunki bu uning majburiyati"],
+        "ans": 0,
+    },
+    {
+        "cat": "Tarbiyasi og'ir o'quvchilar",
+        "q": "Profilaktik hisobdagi o'quvchi uchun tuziladigan individual reja nimani o'z ichiga olishi shart?",
+        "opts": ['Hech qanday muddatsiz umumiy maslahatlarni', 'Faqat yillik xulosa yozuvini', 'Faqat jazo choralarini', "Aniq maqsad, mas'ul mentor, to'garak/psixologik qo'llab-quvvatlash va oylik monitoringni"],
+        "ans": 3,
+    },
+    {
+        "cat": "O'qituvchilar bilan ishlash",
+        "q": "O'qituvchi darsini kuzatib bo'lgach, rahbar qanday qayta aloqa (feedback) berishi eng to'g'ri?",
+        "opts": ["Hech qanday tahlilsiz 'yaxshi' deb chiqib ketish", 'Faqat xatolarni sanab, jamoa oldida tanqid qilish', "Avval kuchli tomonlarini e'tirof etib, aniq dalillarga asoslangan 1–2 ta rivojlanish tavsiyasini yakkama-yakka berish", 'Dars kuzatuv natijasini sir saqlash'],
+        "ans": 2,
+    },
+    {
+        "cat": "O'qituvchilar bilan ishlash",
+        "q": "Yosh (yangi ish boshlagan) o'qituvchini maktabga moslashtirishning eng samarali shakli qaysi?",
+        "opts": ['Tajribali ustoz (mentor) biriktirish, ochiq darslar va muntazam metodik yordam tashkil etish', "Birinchi oydanoq qattiq tekshiruv o'tkazish", "Darhol eng og'ir sinf va ko'p soat berib qo'yish", "Uni pedagogik jamoadan ajratib qo'yish"],
+        "ans": 0,
+    },
+    {
+        "cat": "O'qituvchilar bilan ishlash",
+        "q": "Jamoada ikki o'qituvchi o'rtasida nizo chiqqanda rahbar qanday pozitsiyada turishi kerak?",
+        "opts": ["O'ziga yaqin bo'lgan tomonni qo'llab-quvvatlash", "Xolis vositachi bo'lib, faktlarga tayanib, ikki tomonni ham eshitgan holda konstruktiv yechimga olib kelish", 'Nizoni butun maktab chatida muhokama qilish', "Ikkala o'qituvchini ham ogohlantirishsiz ishdan bo'shatish"],
+        "ans": 1,
+    },
+    {
+        "cat": "O'qituvchilar bilan ishlash",
+        "q": "O'qituvchilarning kasbiy charchashini (burnout) oldini olish uchun rahbar nima qilishi mumkin?",
+        "opts": ["Ortiqcha majlis va keraksiz qog'ozbozlikni yanada oshirish", "Yuklamani adolatli taqsimlash, ortiqcha hisobotlarni qisqartirish va mehnatni munosib e'tirof etish", "Bu faqat o'qituvchining shaxsiy muammosi deb qarash", 'Dam olish kunlarida ham doimiy topshiriq yuborish'],
+        "ans": 1,
+    },
+    {
+        "cat": "O'qituvchilar bilan ishlash",
+        "q": 'Maktabda metodik birlashmalar faoliyatini kuchaytirishning eng yaxshi usuli qaysi?',
+        "opts": ["Faqat bir xil ma'ruzalarni o'qib eshittirish", "Dars tadqiqoti (Lesson Study), o'zaro dars tahlili va murakkab mavzular bo'yicha amaliy tajriba almashish", "Har bir o'qituvchini yakka holda ishlashga undash", 'Faqat bayonnoma yozib topshirish'],
+        "ans": 1,
+    },
+    {
+        "cat": "O'qituvchilar bilan ishlash",
+        "q": "O'qituvchilarni attestatsiya va malaka toifalariga tayyorlashda maktab rahbarining roli nima?",
+        "opts": ["Faqat hujjat yig'ish bilan cheklanish", 'Aralashmaslik', 'Ehtiyojni aniqlash, ichki trening va test simulyatsiyalarini tashkil etib, sharoit yaratish', "Toifa olishga xohishi yo'qlarni jazolash"],
+        "ans": 2,
+    },
+    {
+        "cat": "Ta'lim sifatini oshirish",
+        "q": "Ta'lim sifatini baholashda faqat o'rtacha bahoga qaramasdan yana qaysi ko'rsatkich muhim?",
+        "opts": ['Bayram tadbirlari soni', 'Maktab devorining rangi', "Bilim o'sish dinamikasi (qo'shilgan qiymat), o'quvchi savodxonligi va tanqidiy fikrlash natijalari", "O'qituvchilar yozgan konspektlar og'irligi"],
+        "ans": 2,
+    },
+    {
+        "cat": "Ta'lim sifatini oshirish",
+        "q": 'CHSB yoki diagnostika natijalari past chiqqan fanda birinchi qilinadigan tizimli ish nima?',
+        "opts": ["Barcha o'quvchilarga bir xil uy vazifasini 3 baravar ko'paytirish", "Savollar kesimida bilim bo'shliqlarini tahlil qilib, maqsadli qo'shimcha dars va qayta o'qitishni yo'lga qo'yish", "Faqat o'qituvchini ayblash", 'Natijalarni yashirish'],
+        "ans": 1,
+    },
+    {
+        "cat": "Ta'lim sifatini oshirish",
+        "q": 'Formativ baholashning summativ baholashdan asosiy farqi nimada?',
+        "opts": ["Farqi yo'q", "Formativ baholash faqat yil oxirida qo'yiladi", "Formativ baholash o'qish jarayonida qayta aloqa berib, o'quvchini rivojlantirishga xizmat qiladi", "Formativ baholash faqat direktor tomonidan qo'yiladi"],
+        "ans": 2,
+    },
+    {
+        "cat": "Ta'lim sifatini oshirish",
+        "q": "PISA/TIMSS kabi xalqaro tadqiqotlar qanday ko'nikmalarni baholaydi?",
+        "opts": ['Faqat qoidalarni yodlab aytib berishni', "Olgan bilimlarni real hayotiy vaziyatlarda qo'llash va tahliliy fikrlashni", 'Faqat rasmiy hujjatlarni bilishni', 'Tez yozish qobiliyatini'],
+        "ans": 1,
+    },
+    {
+        "cat": "Ta'lim sifatini oshirish",
+        "q": "Maktabda xorijiy tillar va IT ta'limi sifatini oshirish uchun eng amaliy qadam qaysi?",
+        "opts": ['Dars soatlarini faqat nazariy yodlashga ajratish', "Amaliy muloqot/loyiha muhitini yaratish, til sertifikatli kadrlarni qo'llab-quvvatlash va zamonaviy resurslardan foydalanish", 'Kompyuter sinfini doimo yopiq saqlash', 'Faqat imtihon oldidan tayyorlanish'],
+        "ans": 1,
+    },
+    {
+        "cat": "Ta'lim sifatini oshirish",
+        "q": "O'quvchilarning o'qish savodxonligini oshirishga qaysi amaliyot bevosita yordam beradi?",
+        "opts": ['Har kuni qisqa mutolaa, matnni tushunib muhokama qilish va barcha fanlarda matn bilan ishlash', 'Kutubxonani faqat ombor sifatida ishlatish', "Faqat ona tili o'qituvchisiga yuklash", 'Faqat qisqa test yechtirish'],
+        "ans": 0,
+    },
+    {
+        "cat": "Ta'lim sifatini oshirish",
+        "q": "Ta'lim sifatini oshirishda ota-onalarning roli qanday bo'lishi eng samarali?",
+        "opts": ["O'qituvchi ishiga qo'pol aralashish", 'Faqat baho talab qilish', "Farzandi taraqqiyotini kuzatib boruvchi, uyda qulay o'quv muhitini yaratuvchi hamkor bo'lish", 'Maktabga umuman kelmaslik'],
+        "ans": 2,
+    },
+    {
+        "cat": 'Psixologiya',
+        "q": "Rahbarning emotsional intellekti (EQ) nimada namoyon bo'ladi?",
+        "opts": ['Faqat buyruq berishda', 'Muammoga duch kelganda tez asabiylashishda', "O'z hissiyotlarini boshqara olish, boshqalarning holatini tushunish (empatiya) va munosabatni to'g'ri qurishda", "Har qanday holatda hissiyotlarni yashirib, qattiqqo'l ko'rinishda"],
+        "ans": 2,
+    },
+    {
+        "cat": 'Psixologiya',
+        "q": "Stressli vaziyatda o'smir o'quvchi bilan suhbatlashganda eng muhim qoida qaysi?",
+        "opts": ["Sinfdoshlari oldida so'roq qilish", 'Xotirjam tinglash, hissiyotini tan olish va ayblamasdan yechim izlash', "Ovozini balandlatib, gapini bo'lish", 'Muammosini kichik deb kulib yuborish'],
+        "ans": 1,
+    },
+    {
+        "cat": 'Psixologiya',
+        "q": "O'smirlik davrining (12–16 yosh) asosiy psixologik xususiyatlaridan biri qaysi?",
+        "opts": ["Hissiy barqarorlikning to'liq shakllanganligi", "O'zini namoyon etishga intilish, mustaqillik ehtiyoji va tengdoshlar e'tirofining muhimligi", 'Tengdoshlar fikriga mutlaqo befarqlik', "Kattalarning barcha gapini so'zsiz qabul qilish"],
+        "ans": 1,
+    },
+    {
+        "cat": 'Psixologiya',
+        "q": "Faol tinglash (active listening) ko'nikmasi nimani anglatadi?",
+        "opts": ["Suhbatdoshning o'rniga gapni tugatib qo'yish", "Suhbatdosh gapirganda telefonga qarab o'tirish", "To'liq diqqat bilan tinglash, asosiy fikrni qayta aniqlashtirish va ochiq savollar berish", "Faqat o'z fikrini isbotlash"],
+        "ans": 2,
+    },
+    {
+        "cat": 'Psixologiya',
+        "q": 'Jamoaga psixologik xavfsiz muhit yaratish qanday natijaga olib keladi?',
+        "opts": ["Intizom butunlay yo'qoladi", "Hamma faqat tanqid bilan shug'ullanadi", "Hech kim ishlamay qo'yadi", "Xodimlar va o'quvchilar yangi g'oya aytishdan, xatosini tan olib tuzatishdan qo'rqmaydi"],
+        "ans": 3,
+    },
+    {
+        "cat": 'Psixologiya',
+        "q": "Ota-ona bilan murakkab suhbatni boshlashda 'sendvich' yoki ijobiy yondashuv qanday ishlaydi?",
+        "opts": ['Muammoni aytmasdan suhbatni tugatish', 'Darhol shikoyat va ayblovdan boshlash', 'Yozma ravishda keskin ogohlantirish yuborish', "Avval bola haqidagi ijobiy jihatni aytib, so'ng aniq masalani muhokama qilish va hamkorlikdagi yechim bilan yakunlash"],
+        "ans": 3,
+    },
+    {
+        "cat": 'Rahbarlik vazifalari va etika',
+        "q": 'Zamonaviy maktab direktorining asosiy liderlik uslubi qaysi?',
+        "opts": ['Hech qanday qaror qabul qilmaydigan passiv uslub', 'Transformatsion va hamkorlikka asoslangan — jamoani umumiy maqsad atrofida birlashtiruvchi', "Barcha ishga o'zi aralashadigan mikromenejment", "Faqat buyruq beruvchi va qo'rqituvchi"],
+        "ans": 1,
+    },
+    {
+        "cat": 'Rahbarlik vazifalari va etika',
+        "q": "Korrupsiyaga qarshi kurashishda maktab rahbarining shaxsiy mas'uliyati nimada?",
+        "opts": ["Halollik, moliyaviy va kadrlar qarorlarida to'liq shaffoflik hamda manfaatlar to'qnashuviga yo'l qo'ymaslik", 'Bu masalani boshqalarga yuklash', "Norasmiy yig'imlarga ko'z yumish", 'Faqat tekshiruv kelganda ogohlantirish'],
+        "ans": 0,
+    },
+    {
+        "cat": 'Rahbarlik vazifalari va etika',
+        "q": "Samarali vaqt boshqaruvi (Eyzenxauer matritsasi) bo'yicha rahbar avvalo qaysi ishlarga e'tibor beradi?",
+        "opts": ['Barcha ishlarni oxirgi daqiqaga qoldirishga', 'Faqat telefonga javob berishga', "Shoshilinch ham, muhim ham bo'lmagan ishlarga", "Muhim va shoshilinch ishlarni tez bajarib, muhim lekin shoshilinch bo'lmagan strategik ishlarni rejalashtiradi"],
+        "ans": 3,
+    },
+    {
+        "cat": 'Rahbarlik vazifalari va etika',
+        "q": "Ma'lumotlarga asoslangan qaror qabul qilish (data-driven leadership) deganda nima tushuniladi?",
+        "opts": ['Faqat taxmin va eshitgan gaplarga tayanish', "Test natijalari, davomat, so'rovnomalar va dinamika tahliliga tayangan holda qaror chiqarish", 'Boshqa maktab rahbari nima qilsa shuni nusxalash', "Doim o'tgan yilgi qarorni takrorlash"],
+        "ans": 1,
+    },
+    {
+        "cat": 'Rahbarlik vazifalari va etika',
+        "q": "Maktab rahbari o'zgarishlarni joriy etayotganda jamoa qarshiligini qanday kamaytiradi?",
+        "opts": ["O'zgarishni kutilmaganda bir kunda majburlash orqali", 'Rejani hech kimga aytmaslik orqali', "Qarshilik qilganlarga bosim o'tkazish orqali", "O'zgarish sababini ochiq tushuntirish, jamoani muhokamaga jalb etish va kichik bosqichlardan boshlash orqali"],
+        "ans": 3,
+    },
+    {
+        "cat": 'Rahbarlik vazifalari va etika',
+        "q": "Pedagogik va rahbarlik etikasiga ko'ra maxfiy ma'lumotlar bilan qanday ishlanadi?",
+        "opts": ["O'quvchi va xodimlarning shaxsiy ma'lumotlari qat'iy maxfiy saqlanadi", 'Umumiy Telegram guruhlarda ulashiladi', 'Tanish-bilishlarga aytib beriladi', "Kerak bo'lmaganda ham ochiq e'lon qilinadi"],
+        "ans": 0,
+    },
+    {
+        "cat": 'Qonunchilik va qarorlar',
+        "q": "O'zbekiston Respublikasining yangi tahrirdagi 'Ta'lim to'g'risida'gi Qonuni qaysi yilda qabul qilingan?",
+        "opts": ['2022 yil', '2017 yil', '2024 yil', '2020 yil'],
+        "ans": 3,
+    },
+    {
+        "cat": 'Qonunchilik va qarorlar',
+        "q": "'Pedagogning maqomi to'g'risida'gi Qonunining asosiy maqsadi nimadan iborat?",
+        "opts": ["O'qituvchilarning malaka oshirishini bekor qilish", "Pedagogning huquqlarini, sha'ni va qadr-qimmatini himoya qilish, ularni kasbiga oid bo'lmagan ishlarga jalb qilishni taqiqlash", "O'qituvchilarga qo'shimcha ma'muriy yuklamalar berish", 'Faqat xususiy maktablarni nazorat qilish'],
+        "ans": 1,
+    },
+    {
+        "cat": 'Qonunchilik va qarorlar',
+        "q": "'O'zbekiston — 2030' strategiyasida ta'lim sohasidagi asosiy ustuvor yo'nalishlardan biri qaysi?",
+        "opts": ['Faqat yagona darslik bilan cheklanish', "Inklyuziv ta'limni to'xtatish", "Maktablarda xorijiy tillar va IT o'qitishni qisqartirish", "Ta'lim sifatini xalqaro standartlar darajasiga ko'tarish, o'qituvchilar nufuzini oshirish va zamonaviy maktab infratuzilmasini yaratish"],
+        "ans": 3,
+    },
+    {
+        "cat": 'Qonunchilik va qarorlar',
+        "q": "O'qituvchilarni majburiy mehnatga va kasbiga oid bo'lmagan ishlarga jalb qilish qonunchilikka ko'ra qanday baholanadi?",
+        "opts": ['Faqat bahor oylarida ruxsat etiladi', 'Direktor ixtiyorida', "Qat'iyan taqiqlanadi va javobgarlikka sabab bo'ladi", "Ota-onalar so'rasa mumkin"],
+        "ans": 2,
+    },
+    {
+        "cat": 'Qonunchilik va qarorlar',
+        "q": "Umumiy o'rta ta'lim muassasalarida yangi baholash tizimi va malaka toifalarini berish (attestatsiya) qanday tamoyilga asoslanadi?",
+        "opts": ["Mahalliy hokimiyat tavsiyasiga ko'ra", 'Faqat ish stajiga qarab avtomatik berish', "Faqat qog'oz hujjatlar soniga qarab", "O'qituvchining fan bilimi, pedagogik mahorati va shaffof sinov natijalariga asoslanish"],
+        "ans": 3,
+    },
+    {
+        "cat": 'Qonunchilik va qarorlar',
+        "q": "O'zbekistonda maktab ta'limini rivojlantirishga qaratilgan Prezident va Vazirlar Mahkamasi qarorlari ijrosini ta'minlashda maktab rahbarining vazifasi nima?",
+        "opts": ["Faqat yuqori tashkilot so'raganda eslash", "O'qituvchilardan imzo olib, amaliy ish qilmaslik", "Mazmunini jamoaga yetkazish, aniq yo'l xaritasi tuzib, bosqichma-bosqich ijrosini va hisobdorligini ta'minlash", "Qarorni shunchaki papkaga tikib qo'yish"],
+        "ans": 2,
+    },
+]
+assert len(LEADER_TEST_50_BANK) == 50, f"Expected 50 leader questions, got {len(LEADER_TEST_50_BANK)}"
+
+
+import threading as _threading
+import random as _random
+
+_leader_alloc_lock = _threading.Lock()
+
+# 8 yo'nalish bo'yicha yuzlab unikal ssenariy/situatsion savollar generatori
+_LEADER_SCENARIO_SEEDS: dict[str, list[dict]] = {
+    "Ta'lim muassasasini boshqarish": [
+        {
+            "tpl": "{m}-maktabda {s} choragida {k} ta sinfda hujjatlar kechikishi va nazorat sustligi aniqlandi. Direktor birinchi bo'lib qanday boshqaruv qarorini qabul qilishi kerak?",
+            "good": "Mas'ul o'rinbosarlar bilan aniq muddat, ijro mezoni va haftalik qisqa monitoring jadvalini tasdiqlash",
+            "bads": [
+                "Barcha sinf rahbarlariga sababini o'rganmay bir xil intizomiy jazo qo'llash",
+                "Muammoni keyingi o'quv yiligacha qoldirib, tekshiruv bo'lsa yashirish",
+                "Faqat ota-onalar chatida o'qituvchilarni tanqid qilish",
+            ],
+        },
+        {
+            "tpl": "Maktabda yangi o'quv yili uchun {p}% resursni ustuvor yo'nalishlarga taqsimlash kerak. Qaysi mezon asosiy hisoblanadi?",
+            "good": "O'quvchilar natijasi va xavfsizlik/laboratoriya ehtiyojlarini ko'rsatuvchi tahliliy ma'lumotlar",
+            "bads": [
+                "Hamma bo'limga tahlilsiz bir xil summa yozib qo'yish",
+                "Faqat tashqi fasad bezagi uchun sarflash",
+                "O'tgan yilgi smetani ko'rmasdan nusxalash",
+            ],
+        },
+        {
+            "tpl": "Direktor {k} nafar yosh o'rinbosarga vazifa topshirayotganda (delegatsiya) qanday yondashuv eng samarali?",
+            "good": "Aniq maqsad, vakolat chegarasi, kutilayotgan natija va muddatni belgilab, oraliq yordam berish",
+            "bads": [
+                "Vazifani umumiy aytib, yakunida faqat tanqid qilish",
+                "Hech kimga ishonmasdan hamma ishni o'zi bajarish",
+                "Vazifa mazmunini yozma yoki aniq tushuntirmaslik",
+            ],
+        },
+        {
+            "tpl": "{m}-maktabda raqamli jurnal (eMaktab) bo'yicha o'qituvchilar faolligi {p}% atrofida. Ko'rsatkichni tizimli oshirish uchun nima qilish kerak?",
+            "good": "Qiyinchiliklarni aniqlab, amaliy mini-trening o'tkazish va qulay texnik yordam tashkil etish",
+            "bads": [
+                "Texnik sharoitni tekshirmasdan barcha xodimlarga jarima solish",
+                "Raqamli tizimdan voz kechib qog'oz jurnalga qaytish",
+                "Faqat tekshiruv kuni tezda to'ldirishni buyurish",
+            ],
+        },
+    ],
+    "O'quvchilar bilan ishlash": [
+        {
+            "tpl": "{g}-sinfda o'quvchilarning {f} fanidan qiziqishi pasayib, uy vazifasini bajarish {p}% ga tushgan. Rahbar qanday tashabbus ko'rsatishi lozim?",
+            "good": "Sinf rahbari va fan o'qituvchisi bilan interaktiv loyiha, amaliy mashg'ulot va rag'batlantiruvchi muhit yaratish",
+            "bads": [
+                "Barcha o'quvchilarga bir xil qattiq tanbeh berish",
+                "Uy vazifasi hajmini sababini bilmay 3 baravar oshirish",
+                "Bu holatni faqat o'quvchilarning dangasaligi deb e'tiborsiz qoldirish",
+            ],
+        },
+        {
+            "tpl": "{g}-sinfda {k} nafar iqtidorli o'quvchi olimpiadaga tayyorlanmoqda. Ularning salohiyatini to'liq ochish uchun eng to'g'ri chora qaysi?",
+            "good": "Individual rivojlanish rejasi, tajribali mentor va qo'shimcha amaliy manbalar bilan ta'minlash",
+            "bads": [
+                "Ularni boshqa barcha fanlardan ozod qilish",
+                "Hech qanday tizimsiz, faqat musobaqa kuni tayyorlash",
+                "Sinfdoshlaridan ajratib qo'yish",
+            ],
+        },
+        {
+            "tpl": "{m}-maktabning {g}-sinfida haftalik davomat {p}% ni tashkil etdi. Muammoni bartaraf etishning eng to'g'ri yo'li qaysi?",
+            "good": "Sababsiz qoldirish ildizini o'rganish, ota-ona va psixolog bilan hamkorlikda individual qo'llab-quvvatlash",
+            "bads": [
+                "Davomat jadvalini sun'iy ravishda to'g'rilab qo'yish",
+                "O'quvchini butun sinf oldida uyaltirish",
+                "Maktab eshigini yopib, kechikkanlarni uyiga qaytarib yuborish",
+            ],
+        },
+    ],
+    "Tarbiyasi og'ir o'quvchilar": [
+        {
+            "tpl": "{g}-sinfda {k} nafar o'quvchida darsni buzish va tengdoshlari bilan kelishmovchilik ko'paydi. Birinchi to'g'ri qadam qaysi?",
+            "good": "Xulq sababini (oila, muhit, psixologik holat) maxfiy o'rganib, psixolog va ota-ona bilan individual reja tuzish",
+            "bads": [
+                "Butun maktab yig'inida ismini aytib tanqid qilish",
+                "Darhol hujjatlarni chiqarib boshqa maktabga o'tkazishga urinish",
+                "Hech qanday suhbatsiz darslardan chetlatish",
+            ],
+        },
+        {
+            "tpl": "{m}-maktabda {g}-sinf o'quvchisi darsdan keyin ko'chada nazoratsiz qolmoqda. Profilaktik nuqtayi nazardan eng samarali chora qaysi?",
+            "good": "Oila va mahalla bilan hamkorlikda o'quvchini sport, san'at yoki kasb to'garagiga jalb etish va mentor biriktirish",
+            "bads": [
+                "Faqat jurnalga 'ogohlantirildi' deb yozib qo'yish",
+                "O'quvchining ota-onasi bilan aloqani uzish",
+                "Doimiy qo'pol tanbeh bilan nazorat qilish",
+            ],
+        },
+        {
+            "tpl": "Sinfda {g}-sinf o'quvchisiga nisbatan bulling (kamsitish) alomatlari sezildi. Rahbarning ustuvor harakati qanday bo'ladi?",
+            "good": "Jabrlanuvchini xavfsiz muhit bilan ta'minlash, psixolog ishtirokida ikkala tomon va ota-onalar bilan ish olib borish",
+            "bads": [
+                "Bolalar o'zlari hal qiladi deb aralashmaslik",
+                "Muammoni ijtimoiy tarmoqlarda oshkor qilish",
+                "Jabrlanuvchini ayblab, jim yurishga undash",
+            ],
+        },
+    ],
+    "O'qituvchilar bilan ishlash": [
+        {
+            "tpl": "{f} fani o'qituvchisining dars kuzatuvida o'quvchilarning atigi {p}% i faol qatnashayotgani aniqlandi. Rahbar qanday qayta aloqa beradi?",
+            "good": "Yakkama-yakka suhbatda kuchli tomonlarini e'tirof etib, o'quvchilarni jalb etuvchi 1–2 ta aniq metodik tavsiya berish",
+            "bads": [
+                "Pedagogik kengashda hamma oldida keskin tanqid qilish",
+                "Hech qanday tahlilsiz dars soatlarini olib qo'yish",
+                "Kuzatuv natijasini sir tutib, hech narsa demaslik",
+            ],
+        },
+        {
+            "tpl": "{m}-maktabga {f} fanidan {k} nafar yangi yosh mutaxassis ishga keldi. Ularning tez moslashishi uchun nima tashkil etiladi?",
+            "good": "Tajribali ustoz-mentor biriktirish, o'zaro dars kuzatuvi va oyma-oy metodik qo'llab-quvvatlash",
+            "bads": [
+                "Birinchi haftadanoq eng murakkab sinf va maksimal yuklama berish",
+                "Mustaqil o'zi o'rganadi deb hech qanday yordam bermaslik",
+                "Darhol qattiq attestatsiya sinovidan o'tkazish",
+            ],
+        },
+        {
+            "tpl": "{m}-maktab jamoasida {k} nafar tajribali o'qituvchida kasbiy charchash belgilari ko'rindi. Rahbar qanday chora ko'rishi to'g'ri?",
+            "good": "Ortiqcha hisobot va keraksiz yig'ilishlarni qisqartirish, yuklamani adolatli taqsimlash va mehnatni e'tirof etish",
+            "bads": [
+                "Dam olish kunlarida ham qo'shimcha topshiriq yuborish",
+                "Yana ko'proq qog'oz nazoratini joriy etish",
+                "Charchashga e'tibor bermay faqat natija talab qilish",
+            ],
+        },
+    ],
+    "Ta'lim sifatini oshirish": [
+        {
+            "tpl": "{m}-maktabning {g}-sinfida {f} fanidan {s} chorak CHSB natijasi {p}% chiqdi. Sifatni oshirishning eng to'g'ri tizimli qadami qaysi?",
+            "good": "Mavzular va savollar kesimida bo'shliqlarni tahlil qilib, maqsadli qayta o'qitish va formativ baholashni kuchaytirish",
+            "bads": [
+                "Natijani yuqori ko'rsatish uchun baholarni sun'iy oshirish",
+                "Barcha o'quvchilarga bir xil qo'shimcha ko'chirish vazifasini berish",
+                "Faqat sinf rahbariga tanbeh berish bilan cheklanish",
+            ],
+        },
+        {
+            "tpl": "{f} fanida PISA/TIMSS tipidagi amaliy savollarda o'quvchilarning natijasi {p}% dan oshmadi. Qanday o'zgarish eng ko'p foyda beradi?",
+            "good": "Yodlatish o'rniga hayotiy masalalar, matn/grafik tahlili va tanqidiy fikrlash topshiriqlarini darsga kiritish",
+            "bads": [
+                "Faqat qoidalarni ovoz chiqarib yodlatishni ko'paytirish",
+                "Amaliy topshiriqlarni darsdan butunlay olib tashlash",
+                "Faqat chorak oxirida bir marta test o'tkazish",
+            ],
+        },
+        {
+            "tpl": "{m}-maktabda {f} fanidan o'quvchilar o'zlashtirishini {p}% dan oshirish uchun metodik birlashma nimaga e'tibor qaratishi kerak?",
+            "good": "Lesson Study (dars tadqiqoti), o'zaro tajriba almashish va har bir o'quvchi o'sish dinamikasini kuzatishga",
+            "bads": [
+                "Faqat bayonnomalarni chiroyli rasmiylashtirishga",
+                "Har bir o'qituvchini yakkalanib ishlashga",
+                "Dars jarayonida qayta aloqani bekor qilishga",
+            ],
+        },
+    ],
+    "Psixologiya": [
+        {
+            "tpl": "{g}-sinf o'quvchisi imtihon oldidan kuchli xavotir va stress holatida. Rahbar yoki psixolog qanday munosabat bildirishi to'g'ri?",
+            "good": "Xotirjam tinglab, hissiyotini tan olish, bosimni kamaytirish va kichik bosqichli tayyorgarlik rejasini tuzish",
+            "bads": [
+                "Qo'rqmasang ham yiqilasan deb yanada qo'rqitish",
+                "Muammosini arzimas deb kulib yuborish",
+                "Sinfdoshlari oldida so'roq qilish",
+            ],
+        },
+        {
+            "tpl": "Ota-ona bilan {f} fani bahosi yuzasidan keskin suhbat bo'lmoqda. Emotsional intellektga (EQ) ega rahbar qanday yo'l tutadi?",
+            "good": "Avval ota-onani bo'lmasdan tinglaydi, o'quvchining kuchli jihatini eslatib, faktlarga asoslangan hamkorlik yechimini taklif etadi",
+            "bads": [
+                "Ovozini balandlatib, ota-onaga qarshi chiqadi",
+                "Faktlarni tekshirmay darhol o'qituvchini ayblaydi",
+                "Suhbatni yarmida to'xtatib xonadan chiqarib yuboradi",
+            ],
+        },
+        {
+            "tpl": "{m}-maktabda {k} nafar xodim o'rtasida tushunmovchilik yuzaga keldi. Psixologik xavfsiz muhitni tiklash uchun nima muhim?",
+            "good": "Xolis vositachi bo'lib, ikki tomonni teng eshitish va o'zaro hurmat asosida konstruktiv kelishuvga olib kelish",
+            "bads": [
+                "G'iybatlarga tayanib bir tomonni jazolash",
+                "Mojaroni butun maktab chatida e'lon qilish",
+                "Muammoni ko'rmaslikka olib e'tiborsiz qoldirish",
+            ],
+        },
+    ],
+    "Rahbarlik vazifalari va etika": [
+        {
+            "tpl": "Rahbarga bir kunda {k} ta turli topshiriq keldi. Eyzenxauer matritsasi bo'yicha u ishni nimadan boshlashi kerak?",
+            "good": "Avval muhim va shoshilinch masalalarni hal qilib, muhim strategik ishlarga alohida vaqt ajratishdan",
+            "bads": [
+                "Eng oson, lekin ahamiyatsiz ishlardan",
+                "Faqat ijtimoiy tarmoq xabarlariga javob berishdan",
+                "Barcha ishlarni kechiktirib oxirgi daqiqaga qoldirishdan",
+            ],
+        },
+        {
+            "tpl": "{m}-maktabda yangi baholash yoki boshqaruv tartibi joriy etilayotganda jamoaning {p}% i ikkilanmoqda. Rahbar qanday harakat qiladi?",
+            "good": "O'zgarish maqsadini ochiq tushuntirib, jamoani muhokamaga jalb qiladi va kichik amaliy qadamlardan boshlaydi",
+            "bads": [
+                "Tushuntirishsiz bir kunda qattiq buyruq bilan majburlaydi",
+                "Ikkilanganlarni jazolash bilan qo'rqitadi",
+                "Rejani yashirin holda amalga oshiradi",
+            ],
+        },
+        {
+            "tpl": "Maktab rahbari uchun {k} nafar xodim va o'quvchilarning shaxsiy ma'lumotlari bilan ishlashda qaysi etika qoidasi shart?",
+            "good": "Maxfiylikni qat'iy saqlash va faqat xizmat doirasida, qonuniy asosda foydalanish",
+            "bads": [
+                "Qulay bo'lishi uchun umumiy guruhlarda ulashish",
+                "Tanish-bilishlarga og'zaki aytib berish",
+                "Keraksiz joylarda ochiq e'lon qilish",
+            ],
+        },
+    ],
+    "Qonunchilik va qarorlar": [
+        {
+            "tpl": "Maktabda yangi Prezident yoki Vazirlar Mahkamasi qarori qabul qilindi ({s} chorak). Rahbarning qonuniy va amaliy vazifasi nima?",
+            "good": "Qaror mazmunini jamoaga yetkazib, muddatli yo'l xaritasi tuzish va ijrosini shaffof monitoring qilish",
+            "bads": [
+                "Hujjatni papkaga tikib, hech qanday ish qilmaslik",
+                "Faqat yuqori tashkilot so'raganda eslash",
+                "O'qituvchilardan mazmunini tushuntirmay imzo yig'ish",
+            ],
+        },
+        {
+            "tpl": "{m}-maktabda o'qituvchilarni kasbiga oid bo'lmagan ishlarga jalb qilish holati so'ralmoqda. 'Pedagogning maqomi to'g'risida'gi Qonunga ko'ra rahbar nima qilishi shart?",
+            "good": "Bu talabni rad etish, chunki pedagoglarni kasbiga oid bo'lmagan ishlarga va majburiy mehnatga jalb etish qat'iyan taqiqlangan",
+            "bads": [
+                "Dam olish kunida bo'lsa ruxsat berish",
+                "Yosh o'qituvchilarni majburlash",
+                "Shikoyat bo'lmasa ko'z yumish",
+            ],
+        },
+        {
+            "tpl": "O'qituvchining malaka toifasini oshirish (attestatsiya) jarayonida {f} fani o'qituvchisiga nisbatan qaysi tamoyil ustuvor?",
+            "good": "Fan bilimi, pedagogik mahorat va shaffof sinov natijalariga asoslangan adolatli baholash",
+            "bads": [
+                "Faqat ish staji ko'pligi uchun avtomatik toifa berish",
+                "Shaxsiy munosabatlarga qarab qaror chiqarish",
+                "Faqat qog'oz hujjatlar hajmiga qarash",
+            ],
+        },
+    ],
+}
+
+_SCENARIO_SCHOOLS = list(range(1, 34))
+_SCENARIO_SUBJECTS = ["Matematika", "Fizika", "Ingliz tili", "Ona tili", "Kimyo", "Biologiya", "Tarix", "Informatika", "Geografiya"]
+_SCENARIO_GRADES = ["5", "6", "7", "8", "9", "10", "11"]
+_SCENARIO_QUARTERS = ["1-", "2-", "3-", "4-"]
+_SCENARIO_COUNTS = ["2", "3", "4", "5", "6", "8", "10"]
+_SCENARIO_PCTS = ["35", "42", "48", "53", "58", "62", "68"]
+
+
+def _question_sig(cat: str, q_text: str) -> str:
+    return hashlib.sha256(f"{cat}|{q_text.strip().lower()}".encode("utf-8")).hexdigest()[:16]
+
+
+def _make_shuffled_item(cat: str, q_text: str, opts: list[str], ans_idx: int, rng: _random.Random) -> dict:
+    correct_text = opts[ans_idx]
+    opts_copy = list(opts)
+    rng.shuffle(opts_copy)
+    return {
+        "sig": _question_sig(cat, q_text),
+        "cat": cat,
+        "q": q_text,
+        "opts": opts_copy,
+        "ans": opts_copy.index(correct_text),
+    }
+
+
+def _generate_scenario_question(cat: str, rng: _random.Random, used_sigs: set[str]) -> dict:
+    tpls = _LEADER_SCENARIO_SEEDS[cat]
+    for _ in range(120):
+        item = rng.choice(tpls)
+        q_text = item["tpl"].format(
+            m=rng.choice(_SCENARIO_SCHOOLS),
+            f=rng.choice(_SCENARIO_SUBJECTS),
+            g=rng.choice(_SCENARIO_GRADES),
+            s=rng.choice(_SCENARIO_QUARTERS),
+            k=rng.choice(_SCENARIO_COUNTS),
+            p=rng.choice(_SCENARIO_PCTS),
+        )
+        sig = _question_sig(cat, q_text)
+        if sig not in used_sigs:
+            return _make_shuffled_item(cat, q_text, [item["good"]] + item["bads"], 0, rng)
+    # Fallback — har doim kafolatlangan unikal signature (raqamli maktab/kod qo'shimchasi)
+    item = rng.choice(tpls)
+    uniq_tag = secrets.token_hex(2).upper()
+    q_text = f"[{uniq_tag}] " + item["tpl"].format(
+        m=rng.choice(_SCENARIO_SCHOOLS),
+        f=rng.choice(_SCENARIO_SUBJECTS),
+        g=rng.choice(_SCENARIO_GRADES),
+        s=rng.choice(_SCENARIO_QUARTERS),
+        k=rng.choice(_SCENARIO_COUNTS),
+        p=rng.choice(_SCENARIO_PCTS),
+    )
+    return _make_shuffled_item(cat, q_text, [item["good"]] + item["bads"], 0, rng)
+
+
+def allocate_unique_leader_50_questions(user_id: int) -> list[dict]:
+    """Barcha rahbarlar uchun bir-biriga takrorlanmaydigan 50 ta savolni atomik band qiladi."""
+    rng = _random.SystemRandom()
+    now_str = datetime.now(TASHKENT_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    # 8 yo'nalish bo'yicha muvozanatli kvota (jami 50 ta)
+    cat_quotas = {
+        "Ta'lim muassasasini boshqarish": 7,
+        "O'quvchilar bilan ishlash": 6,
+        "Tarbiyasi og'ir o'quvchilar": 6,
+        "O'qituvchilar bilan ishlash": 6,
+        "Ta'lim sifatini oshirish": 7,
+        "Psixologiya": 6,
+        "Rahbarlik vazifalari va etika": 6,
+        "Qonunchilik va qarorlar": 6,
+    }
+
+    with _leader_alloc_lock:
+        with _get_db_conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute("SELECT signature FROM leader_question_reservations").fetchall()
+            used_sigs = {r[0] for r in rows}
+
+            # 1-bosqich: asosiy qo'lda yozilgan 50 savoldan hali hech kimga berilmaganlarini olish
+            by_cat_static: dict[str, list[dict]] = defaultdict(list)
+            for q in LEADER_TEST_50_BANK:
+                sig = _question_sig(q["cat"], q["q"])
+                if sig not in used_sigs:
+                    by_cat_static[q["cat"]].append(q)
+
+            selected: list[dict] = []
+            local_sigs: set[str] = set()
+
+            for cat, quota in cat_quotas.items():
+                pool = by_cat_static.get(cat, [])
+                rng.shuffle(pool)
+                cat_picked = 0
+                for q in pool:
+                    if cat_picked >= quota:
+                        break
+                    it = _make_shuffled_item(q["cat"], q["q"], q["opts"], q["ans"], rng)
+                    if it["sig"] not in used_sigs and it["sig"] not in local_sigs:
+                        selected.append(it)
+                        local_sigs.add(it["sig"])
+                        used_sigs.add(it["sig"])
+                        cat_picked += 1
+                # 2-bosqich: yetishmagan savollarni unikal ssenariy generatoridan to'ldirish
+                while cat_picked < quota:
+                    it = _generate_scenario_question(cat, rng, used_sigs)
+                    selected.append(it)
+                    local_sigs.add(it["sig"])
+                    used_sigs.add(it["sig"])
+                    cat_picked += 1
+
+            rng.shuffle(selected)
+
+            # Barcha 50 savolni global SQLite bazada darhol band qilish
+            conn.executemany(
+                "INSERT OR IGNORE INTO leader_question_reservations(signature, user_id, status, assigned_at) VALUES (?, ?, 'active', ?)",
+                [(it["sig"], int(user_id), now_str) for it in selected],
+            )
+            conn.commit()
+    return selected
+
+
+def _mark_leader_questions_completed(user_id: int, questions: list[dict]) -> None:
+    sigs = [str(q.get("sig", "")) for q in questions if q.get("sig")]
+    if not sigs:
+        return
+    with _get_db_conn() as conn:
+        conn.executemany(
+            "UPDATE leader_question_reservations SET status = 'completed' WHERE signature = ? AND user_id = ?",
+            [(s, int(user_id)) for s in sigs],
+        )
+        conn.commit()
+
+
+def _release_leader_active_reservations(user_id: int) -> None:
+    """Agar rahbar testni o'zi bekor qilsa, band qilingan savollarni qayta bo'shatish."""
+    with _get_db_conn() as conn:
+        conn.execute(
+            "DELETE FROM leader_question_reservations WHERE user_id = ? AND status = 'active'",
+            (int(user_id),),
+        )
+        conn.commit()
+
+
+def _get_leader_session(user_id: int) -> dict | None:
+    with _get_db_conn() as conn:
+        row = conn.execute(
+            "SELECT current_idx, answers_json, questions_json, started_at FROM leader_test_sessions WHERE user_id = ?",
+            (int(user_id),),
+        ).fetchone()
+    if not row:
+        return None
+    try:
+        ans = json.loads(row[1]) if row[1] else {}
+    except Exception:
+        ans = {}
+    try:
+        qs = json.loads(row[2]) if row[2] else []
+    except Exception:
+        qs = []
+    return {
+        "current_idx": int(row[0]),
+        "answers": {str(k): int(v) for k, v in ans.items()},
+        "questions": qs if isinstance(qs, list) and len(qs) == 50 else [],
+        "started_at": row[3],
+    }
+
+
+def _save_leader_session(
+    user_id: int,
+    current_idx: int,
+    answers: dict,
+    questions: list[dict],
+    started_at: str,
+) -> None:
+    with _get_db_conn() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO leader_test_sessions(user_id, current_idx, answers_json, questions_json, started_at) VALUES (?, ?, ?, ?, ?)",
+            (
+                int(user_id),
+                int(current_idx),
+                json.dumps(answers),
+                json.dumps(questions, ensure_ascii=False),
+                started_at,
+            ),
+        )
+        conn.commit()
+
+
+def _clear_leader_session(user_id: int) -> None:
+    with _get_db_conn() as conn:
+        conn.execute("DELETE FROM leader_test_sessions WHERE user_id = ?", (int(user_id),))
+        conn.commit()
+
+
+def _build_leader_50_result(user_id: int, answers: dict, questions: list[dict]) -> dict:
+    u = registered_users.get(user_id) or {}
+    cat_totals: dict[str, dict] = defaultdict(lambda: {"correct": 0, "total": 0})
+    correct_total = 0
+
+    for idx, q in enumerate(questions):
+        cat = q["cat"]
+        cat_totals[cat]["total"] += 1
+        picked = answers.get(str(idx))
+        if picked is not None and int(picked) == q["ans"]:
+            cat_totals[cat]["correct"] += 1
+            correct_total += 1
+
+    score = round(correct_total * 2.0, 1)
+    max_score = 100.0
+    pct = round((score / max_score) * 100.0, 1)
+
+    breakdown = []
+    weak_cats = []
+    for cat, st in cat_totals.items():
+        c_score = st["correct"] * 2.0
+        c_max = st["total"] * 2.0
+        c_pct = round((st["correct"] / max(1, st["total"])) * 100.0, 1)
+        breakdown.append({
+            "label": cat,
+            "score": c_score,
+            "max": c_max,
+            "pct": c_pct,
+        })
+        if c_pct < 70.0:
+            weak_cats.append(f"{cat} ({c_pct:.0f}%)")
+
+    if score >= 85:
+        level_title = "Strategik transformatsion rahbar"
+        overview = (
+            "Rahbarlik salohiyati yuqori darajada shakllangan. Tizimli boshqaruv, jamoa bilan ishlash "
+            "va ta'lim sifatini oshirish bo'yicha tajribangizni tuman miqyosida mentorlik orqali yoyish tavsiya etiladi."
+        )
+    elif score >= 65:
+        level_title = "Barqaror operativ rahbar"
+        overview = (
+            "Kundalik boshqaruv va pedagogik jarayonlar barqaror yo'lga qo'yilgan. "
+            "Past natija chiqqan yo'nalishlar bo'yicha maqsadli tahlil va zamonaviy metodlarni kuchaytirish lozim."
+        )
+    elif score >= 45:
+        level_title = "Reaktiv / o'tish bosqichidagi rahbar"
+        overview = (
+            "Asosiy vazifalar bajarilmoqda, ammo profilaktika, psixologik boshqaruv va strategik rejalashtirishda "
+            "tizimli yondashuvni kuchaytirish talab etiladi."
+        )
+    else:
+        level_title = "Shoshilinch metodik va boshqaruv ko'magiga muhtoj rahbar"
+        overview = (
+            "Boshqaruv, qonunchilik va pedagogik sifat ko'rsatkichlari bo'yicha tuman metodik xizmati ko'magida "
+            "zudlik bilan individual rivojlanish rejasi tuzish tavsiya etiladi."
+        )
+
+    gaps_text = ", ".join(weak_cats) if weak_cats else "Sezilarli bo'shliq aniqlanmadi"
+    weak_focus = weak_cats[0] if weak_cats else "strategik sifat monitoringi"
+
+    rec = {
+        "saved_at": datetime.now(TASHKENT_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        "date": datetime.now(TASHKENT_TZ).strftime("%d.%m.%Y"),
+        "tg_user_id": int(user_id),
+        "schoolId": u.get("school") or "",
+        "system": "Telegram Bot · 50 unikal savol",
+        "role": "Maktab rahbari",
+        "category": "Maktab rahbari (50 unikal savol × 2 ball)",
+        "name": str(u.get("full_name") or f"Rahbar #{user_id}"),
+        "subject": "Rahbarlik salohiyati (8 yo'nalish · 50 unikal savol)",
+        "score": score,
+        "maxScore": max_score,
+        "correct": correct_total,
+        "totalQ": 50,
+        "pct": pct,
+        "stage1": f"{sum(b['score'] for b in breakdown[:4]):.0f}/{sum(b['max'] for b in breakdown[:4]):.0f} (Boshqaruv/Jamoa)",
+        "stage2": f"{sum(b['score'] for b in breakdown[4:]):.0f}/{sum(b['max'] for b in breakdown[4:]):.0f} (Sifat/Psixologiya/Qonun)",
+        "gaps": gaps_text,
+        "init_data_verified": True,
+        "aiAnalysis": {
+            "levelTitle": level_title,
+            "aiOverview": overview,
+            "breakdown": breakdown,
+            "horizon30": f"Ustuvor yo'nalish ({weak_focus}) bo'yicha ichki audit, dars tahlili va qisqa muddatli chora-tadbirlar rejasini ishga tushiring.",
+            "horizon60": "Metodik birlashmalar, psixolog va ota-onalar hamkorligini kuchaytirib, oraliq monitoring o'tkazing.",
+            "horizon90": "Natijalarni tahlil qiling, o'sish dinamikasini hujjatlashtiring va ilg'or tajribalarni tuman miqyosida ulashing.",
+        },
+    }
+    return rec
+
+
+def _leader_question_keyboard(q_idx: int, opts: list[str]) -> InlineKeyboardMarkup:
+    letters = ["A", "B", "C", "D"]
+    rows = []
+    for i, opt in enumerate(opts):
+        short = opt if len(opt) <= 44 else opt[:41] + "…"
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{letters[i]}) {short}",
+                callback_data=f"lt:{q_idx}:{i}",
+            )
+        ])
+    rows.append([
+        InlineKeyboardButton(text="🛑 Testni bekor qilish", callback_data="lt_cancel"),
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _render_leader_question(msg: Message, q_idx: int, questions: list[dict], edit: bool = False) -> None:
+    q = questions[q_idx]
+    letters = ["A", "B", "C", "D"]
+    opts_full = "\n".join(f"<b>{letters[i]})</b> {html.escape(opt)}" for i, opt in enumerate(q["opts"]))
+    txt = (
+        f"🧑‍💼 <b>Rahbar testi · {q_idx + 1} / 50 savol</b>\n"
+        f"📂 Yo'nalish: <b>{html.escape(q['cat'])}</b> · <i>2 ball</i>\n"
+        f"🔐 <i>Unikal to'plam (takrorlanmaydi)</i>\n\n"
+        f"❓ <b>{html.escape(q['q'])}</b>\n\n"
+        f"{opts_full}"
+    )
+    kb = _leader_question_keyboard(q_idx, q["opts"])
+    if edit:
+        try:
+            await msg.edit_text(txt, reply_markup=kb, parse_mode="HTML")
+            return
+        except Exception:
+            pass
+    await msg.answer(txt, reply_markup=kb, parse_mode="HTML")
+
+
+async def _start_or_resume_leader_test(target_msg: Message, user_id: int) -> None:
+    if not is_admin_user(user_id) and (registered_users.get(user_id) or {}).get("role") != "Maktab rahbari":
+        await target_msg.answer(
+            "🧑‍💼 Bu test <b>Maktab rahbari</b> va adminlar uchun.\n"
+            "Rolingizni o'zgartirish uchun <code>/profile</code> buyrug'ini yuboring.",
+            parse_mode="HTML",
+        )
+        return
+
+    sess = _get_leader_session(user_id)
+    if sess and sess["questions"] and 0 <= sess["current_idx"] < 50:
+        await _render_leader_question(target_msg, sess["current_idx"], sess["questions"], edit=False)
+        return
+
+    now_str = datetime.now(TASHKENT_TZ).strftime("%Y-%m-%d %H:%M:%S")
+    unique_qs = allocate_unique_leader_50_questions(user_id)
+    _save_leader_session(user_id, 0, {}, unique_qs, now_str)
+    await target_msg.answer(
+        "🧑‍💼 <b>Maktab rahbari diagnostik testi boshlandi!</b>\n\n"
+        "• Jami: <b>50 ta unikal savol</b> (8 ta yo'nalish)\n"
+        "• 🔐 Har bir rahbar uchun <b>alohida band qilinadi</b> — boshqa rahbarlar bilan takrorlanmaydi!\n"
+        "• Baholash: har bir to'g'ri javob <b>2 ball</b> (maksimal <b>100 ball</b>)\n"
+        "• Yakunda AI tahlil ko'rsatiladi va natija avtomatik <b>adminga Excel hisobot</b> uchun saqlanadi.",
+        parse_mode="HTML",
+    )
+    await _render_leader_question(target_msg, 0, unique_qs, edit=False)
+
+
+@router.message(Command("leader_test"))
+async def cmd_leader_test(message: Message) -> None:
+    if message.from_user:
+        await _start_or_resume_leader_test(message, message.from_user.id)
+
+
+@router.callback_query(F.data == "leader_test_start")
+async def cb_leader_test_start(callback: CallbackQuery) -> None:
+    await callback.answer()
+    if callback.message:
+        await _start_or_resume_leader_test(callback.message, callback.from_user.id)
+
+
+@router.callback_query(F.data == "lt_cancel")
+async def cb_leader_test_cancel(callback: CallbackQuery) -> None:
+    _release_leader_active_reservations(callback.from_user.id)
+    _clear_leader_session(callback.from_user.id)
+    await callback.answer("Test bekor qilindi.")
+    if callback.message:
+        try:
+            await callback.message.edit_text("🛑 Rahbar testi bekor qilindi. Qayta boshlash uchun /leader_test yuboring.")
+        except Exception:
+            await callback.message.answer("🛑 Rahbar testi bekor qilindi.")
+
+
+@router.callback_query(F.data.startswith("lt:"))
+async def cb_leader_test_answer(callback: CallbackQuery) -> None:
+    user_id = callback.from_user.id
+    parts = (callback.data or "").split(":")
+    if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+        await callback.answer("Noto'g'ri tugma", show_alert=True)
+        return
+
+    q_idx, chosen_opt = int(parts[1]), int(parts[2])
+    sess = _get_leader_session(user_id)
+    if not sess or not sess["questions"]:
+        await callback.answer("Faol test topilmadi. /leader_test bilan boshlang.", show_alert=True)
+        return
+
+    if q_idx != sess["current_idx"]:
+        await callback.answer("Bu savol allaqachon belgilangan.", show_alert=False)
+        return
+
+    questions = sess["questions"]
+    answers = sess["answers"]
+    answers[str(q_idx)] = chosen_opt
+    next_idx = q_idx + 1
+
+    if next_idx < 50:
+        _save_leader_session(user_id, next_idx, answers, questions, sess["started_at"])
+        await callback.answer(f"Belgilandi ({next_idx}/50)")
+        if callback.message:
+            await _render_leader_question(callback.message, next_idx, questions, edit=True)
+        return
+
+    # 50/50 yakunlandi!
+    _mark_leader_questions_completed(user_id, questions)
+    _clear_leader_session(user_id)
+    rec = _build_leader_50_result(user_id, answers, questions)
+    test_results.insert(0, rec)
+    save_test_result_db(rec, user_key=f"tg:{user_id}")
+    asyncio.create_task(notify_admins_about_leader_result(rec))
+
+    summary_txt = "🎉 <b>50 savollik Rahbar testi yakunlandi!</b>\n\n" + build_leader_ai_summary_text(rec)
+    summary_txt += "\n\n✅ <i>Natijangiz adminga yuborildi va Excel hisobot bazasiga saqlandi.</i>"
+    await callback.answer("Test yakunlandi!")
+    if callback.message:
+        try:
+            await callback.message.edit_text(
+                summary_txt,
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🏅 Sertifikatim", callback_data="my_certificate_pdf")],
+                    [InlineKeyboardButton(text="🏆 Haftalik Top", callback_data="weekly_top_open")],
+                ]),
+                parse_mode="HTML",
+            )
+        except Exception:
+            await callback.message.answer(summary_txt, parse_mode="HTML")
 
 
 async def start_web_server() -> web.AppRunner:
