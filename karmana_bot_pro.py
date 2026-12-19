@@ -1,10 +1,18 @@
 import asyncio
+import hashlib
+import hmac
 import html
+import io
 import json
 import logging
 import os
+import secrets
+import sqlite3
+import time
+from collections import defaultdict, deque
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qsl
 from aiohttp import ClientSession, ClientTimeout, web
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandStart
@@ -24,64 +32,439 @@ logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 APP_URL = os.environ.get("APP_URL", "https://karmana-bot-3.onrender.com").strip()
-ADMIN_PIN = os.environ.get("ADMIN_PIN", "kA6fuKNEzP").strip()
+_ENV_ADMIN_PIN = os.environ.get("ADMIN_PIN", "").strip()
+if _ENV_ADMIN_PIN:
+    ADMIN_PIN = _ENV_ADMIN_PIN
+else:
+    ADMIN_PIN = secrets.token_urlsafe(9)
+    logging.warning(
+        "DIQQAT: ADMIN_PIN muhit o'zgaruvchisi berilmagan! Vaqtinchalik tasodifiy PIN yaratildi: %s (Render -> Environment ga ADMIN_PIN qo'shing)",
+        ADMIN_PIN,
+    )
+REQUIRE_INIT_DATA = os.environ.get("REQUIRE_INIT_DATA", "0").strip() == "1"
 ADMIN_IDS_RAW = os.environ.get("ADMIN_IDS", "").strip()
 ADMIN_IDS: set[int] = {
     int(x.strip()) for x in ADMIN_IDS_RAW.split(",") if x.strip().isdigit()
 }
 
 DATA_FILE = Path(os.environ.get("DATA_FILE", "karmana_data_store.json"))
+DB_PATH = Path(os.environ.get("DB_PATH", "karmana_data.db"))
 
-# Ma'lumotlarni xotirada va JSON faylda saqlash
+# Ma'lumotlarni xotirada va SQLite bazada saqlash
 registered_users: dict[int, dict] = {}
 user_languages: dict[int, str] = {}
 test_results: list[dict] = []
 used_question_signatures: set[str] = set()
+user_used_signatures: dict[str, set[str]] = defaultdict(set)
 authenticated_admins: set[int] = set(ADMIN_IDS)
 bot_instance: Bot | None = None
+http_session: ClientSession | None = None
+
+# Yengil IP rate-limiter: { (ip, bucket): deque([timestamps]) }
+_rate_buckets: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+
+
+def _client_ip(request: web.Request) -> str:
+    fwd = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    return fwd or (request.remote or "unknown")
+
+
+def _check_rate_limit(request: web.Request, bucket: str, limit: int, window_sec: float) -> bool:
+    ip = _client_ip(request)
+    key = (ip, bucket)
+    now = time.monotonic()
+    dq = _rate_buckets[key]
+    cutoff = now - window_sec
+    while dq and dq[0] < cutoff:
+        dq.popleft()
+    if len(dq) >= limit:
+        return False
+    dq.append(now)
+    return True
+
+
+def _verify_admin_pin(candidate: str) -> bool:
+    if not candidate or not ADMIN_PIN:
+        return False
+    return hmac.compare_digest(candidate.strip(), ADMIN_PIN)
+
+
+def _extract_admin_pin(request: web.Request, body: dict | None = None) -> str:
+    header_pin = request.headers.get("X-Admin-Pin", "").strip()
+    if header_pin:
+        return header_pin
+    if isinstance(body, dict) and body.get("pin"):
+        return str(body.get("pin", "")).strip()
+    return request.query.get("pin", "").strip()
+
+
+def verify_telegram_init_data(init_data: str) -> dict | None:
+    """Telegram WebApp initData HMAC-SHA256 tekshiruvi."""
+    if not init_data or not BOT_TOKEN:
+        return None
+    try:
+        parsed = dict(parse_qsl(init_data, keep_blank_values=True))
+        received_hash = parsed.pop("hash", None)
+        if not received_hash:
+            return None
+        data_check_string = "\n".join(
+            f"{k}={v}" for k, v in sorted(parsed.items(), key=lambda kv: kv[0])
+        )
+        secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode("utf-8"), hashlib.sha256).digest()
+        computed_hash = hmac.new(
+            secret_key, data_check_string.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        if not hmac.compare_digest(computed_hash, received_hash):
+            return None
+        user_raw = parsed.get("user")
+        if user_raw:
+            parsed["user_obj"] = json.loads(user_raw)
+        return parsed
+    except Exception:
+        return None
+
+
+def _resolve_request_user_key(request: web.Request, body: dict | None = None) -> tuple[str, dict | None]:
+    """Telegram initData orqali foydalanuvchi ID sini aniqlaydi."""
+    init_data = request.headers.get("X-Telegram-Init-Data", "").strip()
+    if init_data:
+        verified = verify_telegram_init_data(init_data)
+        if verified and isinstance(verified.get("user_obj"), dict):
+            uid = verified["user_obj"].get("id")
+            if uid is not None:
+                return f"tg:{uid}", verified["user_obj"]
+    if isinstance(body, dict):
+        fallback_uid = str(body.get("userId", "")).strip()
+        if fallback_uid and len(fallback_uid) <= 64:
+            return f"cli:{fallback_uid}", None
+    q_uid = request.query.get("user_id", "").strip()
+    if q_uid and len(q_uid) <= 64:
+        return f"cli:{q_uid}", None
+    return "global", None
+
+
+def _get_db_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(str(DB_PATH), timeout=15)
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    return conn
+
+
+def init_sqlite_db() -> None:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with _get_db_conn() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY,
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_languages (
+                user_id INTEGER PRIMARY KEY,
+                lang TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS test_results (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                saved_at TEXT NOT NULL,
+                role TEXT,
+                school_id INTEGER,
+                user_key TEXT,
+                payload TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS used_signatures (
+                user_key TEXT NOT NULL,
+                signature TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                PRIMARY KEY (user_key, signature)
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_progress (
+                user_id INTEGER PRIMARY KEY,
+                xp INTEGER NOT NULL DEFAULT 0,
+                streak INTEGER NOT NULL DEFAULT 0,
+                best_streak INTEGER NOT NULL DEFAULT 0,
+                total_quizzes INTEGER NOT NULL DEFAULT 0,
+                correct_quizzes INTEGER NOT NULL DEFAULT 0,
+                last_quiz_date TEXT,
+                last_reminded_date TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS daily_quiz_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                school_id INTEGER NOT NULL DEFAULT 0,
+                quiz_date TEXT NOT NULL,
+                is_correct INTEGER NOT NULL,
+                xp_earned INTEGER NOT NULL,
+                UNIQUE(user_id, quiz_date)
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_results_role ON test_results(role)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_daily_log_date ON daily_quiz_log(quiz_date)")
+        conn.commit()
 
 
 def load_data_store() -> None:
-    global registered_users, user_languages, test_results, used_question_signatures
-    if not DATA_FILE.exists():
-        return
-    try:
-        raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-        users_raw = raw.get("registered_users", {})
-        registered_users = {int(k): v for k, v in users_raw.items() if str(k).isdigit()}
-        langs_raw = raw.get("user_languages", {})
-        user_languages = {int(k): str(v) for k, v in langs_raw.items() if str(k).isdigit() and v in ("uz", "en", "de", "fr", "ru", "tr")}
-        results_raw = raw.get("test_results", [])
-        if isinstance(results_raw, list):
-            test_results = results_raw
-        used_raw = raw.get("used_question_signatures", [])
-        if isinstance(used_raw, list):
-            used_question_signatures = {str(x) for x in used_raw if x}
-        logging.info(
-            "Ma'lumotlar bazasi yuklandi: %d foydalanuvchi, %d test natijasi, %d band savol imzosi.",
-            len(registered_users),
-            len(test_results),
-            len(used_question_signatures),
-        )
-    except Exception as exc:
-        logging.warning("Ma'lumotlar bazasini o'qishda xatolik: %s", exc)
+    global registered_users, user_languages, test_results, used_question_signatures, user_used_signatures
+    init_sqlite_db()
+    with _get_db_conn() as conn:
+        u_rows = conn.execute("SELECT user_id, payload FROM users").fetchall()
+        l_rows = conn.execute("SELECT user_id, lang FROM user_languages").fetchall()
+        r_rows = conn.execute("SELECT payload FROM test_results ORDER BY id DESC").fetchall()
+        s_rows = conn.execute("SELECT user_key, signature FROM used_signatures").fetchall()
+
+    # Bir martalik JSON -> SQLite migratsiya (agar SQLite bo'sh va JSON mavjud bo'lsa)
+    if not u_rows and not r_rows and DATA_FILE.exists():
+        try:
+            raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+            users_raw = raw.get("registered_users", {})
+            langs_raw = raw.get("user_languages", {})
+            results_raw = raw.get("test_results", [])
+            used_raw = raw.get("used_question_signatures", [])
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            now_ts = time.time()
+            with _get_db_conn() as conn:
+                for k, v in users_raw.items():
+                    if str(k).isdigit() and isinstance(v, dict):
+                        conn.execute(
+                            "INSERT OR REPLACE INTO users(user_id, payload, updated_at) VALUES (?, ?, ?)",
+                            (int(k), json.dumps(v, ensure_ascii=False), now_str),
+                        )
+                for k, v in langs_raw.items():
+                    if str(k).isdigit() and v in ("uz", "en", "de", "fr", "ru", "tr"):
+                        conn.execute(
+                            "INSERT OR REPLACE INTO user_languages(user_id, lang) VALUES (?, ?)",
+                            (int(k), str(v)),
+                        )
+                if isinstance(results_raw, list):
+                    for rec in reversed(results_raw):
+                        if isinstance(rec, dict):
+                            conn.execute(
+                                "INSERT INTO test_results(saved_at, role, school_id, user_key, payload) VALUES (?, ?, ?, ?, ?)",
+                                (
+                                    str(rec.get("saved_at", now_str)),
+                                    str(rec.get("role", "")),
+                                    int(rec.get("schoolId") or 0) if str(rec.get("schoolId", "")).isdigit() else 0,
+                                    "legacy",
+                                    json.dumps(rec, ensure_ascii=False),
+                                ),
+                            )
+                if isinstance(used_raw, list):
+                    conn.executemany(
+                        "INSERT OR IGNORE INTO used_signatures(user_key, signature, created_at) VALUES (?, ?, ?)",
+                        [("global", str(x), now_ts) for x in used_raw if x],
+                    )
+                conn.commit()
+            logging.info("JSON fayldan SQLite bazaga migratsiya yakunlandi: %s", DATA_FILE)
+            with _get_db_conn() as conn:
+                u_rows = conn.execute("SELECT user_id, payload FROM users").fetchall()
+                l_rows = conn.execute("SELECT user_id, lang FROM user_languages").fetchall()
+                r_rows = conn.execute("SELECT payload FROM test_results ORDER BY id DESC").fetchall()
+                s_rows = conn.execute("SELECT user_key, signature FROM used_signatures").fetchall()
+        except Exception as exc:
+            logging.warning("JSON migratsiyasida xatolik: %s", exc)
+
+    registered_users = {int(uid): json.loads(p) for uid, p in u_rows}
+    user_languages = {int(uid): str(lg) for uid, lg in l_rows if lg in ("uz", "en", "de", "fr", "ru", "tr")}
+    test_results = [json.loads(p) for (p,) in r_rows]
+    user_used_signatures = defaultdict(set)
+    used_question_signatures = set()
+    for ukey, sig in s_rows:
+        user_used_signatures[ukey].add(sig)
+        if ukey == "global":
+            used_question_signatures.add(sig)
+    logging.info(
+        "SQLite baza yuklandi (%s): %d foydalanuvchi, %d test natijasi, %d band imzo.",
+        DB_PATH,
+        len(registered_users),
+        len(test_results),
+        sum(len(v) for v in user_used_signatures.values()),
+    )
 
 
 def save_data_store() -> None:
+    """Registered users va til sozlamalarini SQLite bazaga sinxronlaydi."""
     try:
-        # Eng so'nggi 25000 tagacha band savol imzosini saqlaymiz
-        used_list = list(used_question_signatures)[-25000:]
-        payload = {
-            "registered_users": {str(k): v for k, v in registered_users.items()},
-            "user_languages": {str(k): v for k, v in user_languages.items()},
-            "test_results": test_results[:2000],
-            "used_question_signatures": used_list,
-        }
-        DATA_FILE.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with _get_db_conn() as conn:
+            for uid, u in registered_users.items():
+                conn.execute(
+                    "INSERT OR REPLACE INTO users(user_id, payload, updated_at) VALUES (?, ?, ?)",
+                    (int(uid), json.dumps(u, ensure_ascii=False), now_str),
+                )
+            for uid, lg in user_languages.items():
+                if lg in ("uz", "en", "de", "fr", "ru", "tr"):
+                    conn.execute(
+                        "INSERT OR REPLACE INTO user_languages(user_id, lang) VALUES (?, ?)",
+                        (int(uid), str(lg)),
+                    )
+            conn.commit()
+    except Exception as exc:
+        logging.warning("SQLite bazaga saqlashda xatolik: %s", exc)
+
+
+def save_test_result_db(rec: dict, user_key: str = "global") -> None:
+    try:
+        school_raw = str(rec.get("schoolId", ""))
+        school_id = int(school_raw) if school_raw.isdigit() else 0
+        with _get_db_conn() as conn:
+            conn.execute(
+                "INSERT INTO test_results(saved_at, role, school_id, user_key, payload) VALUES (?, ?, ?, ?, ?)",
+                (
+                    str(rec.get("saved_at", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))),
+                    str(rec.get("role", "")),
+                    school_id,
+                    user_key,
+                    json.dumps(rec, ensure_ascii=False),
+                ),
+            )
+            conn.commit()
+    except Exception as exc:
+        logging.warning("Test natijasini SQLite ga saqlashda xatolik: %s", exc)
+
+
+def save_used_signatures_db(user_key: str, signatures: list[str]) -> None:
+    if not signatures:
+        return
+    try:
+        now_ts = time.time()
+        with _get_db_conn() as conn:
+            conn.executemany(
+                "INSERT OR IGNORE INTO used_signatures(user_key, signature, created_at) VALUES (?, ?, ?)",
+                [(user_key, s, now_ts) for s in signatures],
+            )
+            conn.commit()
+    except Exception as exc:
+        logging.warning("Savol imzolarini SQLite ga saqlashda xatolik: %s", exc)
+
+
+def generate_admin_xlsx_bytes() -> tuple[bytes, str, str]:
+    """openpyxl mavjud bo'lsa haqiqiy .xlsx, aks holda tuzatilgan .xls HTML qaytaradi."""
+    try:
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment
+
+        wb = openpyxl.Workbook()
+        header_fill = PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid")
+        header_font = Font(bold=True, color="0F172A")
+
+        def style_sheet(ws, headers, rows):
+            ws.append(headers)
+            for col_idx in range(1, len(headers) + 1):
+                c = ws.cell(row=1, column=col_idx)
+                c.fill = header_fill
+                c.font = header_font
+                c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            for r in rows:
+                ws.append(r)
+            for col in ws.columns:
+                max_len = max((len(str(cell.value or "")) for cell in col), default=10)
+                ws.column_dimensions[col[0].column_letter].width = min(max(max_len + 2, 12), 45)
+
+        ws_users = wb.active
+        ws_users.title = "Foydalanuvchilar"
+        user_rows = [
+            [
+                idx,
+                uid,
+                u.get("full_name", ""),
+                f"{u.get('school', '')}-maktab",
+                u.get("role", ""),
+                u.get("username", ""),
+                u.get("lang", "uz"),
+                u.get("registered_at", ""),
+            ]
+            for idx, (uid, u) in enumerate(registered_users.items(), start=1)
+        ]
+        style_sheet(
+            ws_users,
+            ["#", "Telegram ID", "F.I.Sh", "Maktab", "Rol", "Username", "Til", "Ro'yxatdan o'tgan vaqt"],
+            user_rows,
+        )
+
+        ws_res = wb.create_sheet("Test natijalari")
+        res_rows = [
+            [
+                idx,
+                r.get("saved_at") or r.get("date", ""),
+                f"{r.get('schoolId', '')}-maktab",
+                r.get("system", ""),
+                r.get("role", ""),
+                r.get("category", ""),
+                r.get("name", ""),
+                r.get("subject", ""),
+                r.get("score", ""),
+                r.get("maxScore", ""),
+                f"{r.get('correct', '')}/{r.get('totalQ', '')}",
+                r.get("pct", ""),
+                r.get("stage1", ""),
+                r.get("stage2", ""),
+                r.get("gaps", ""),
+            ]
+            for idx, r in enumerate(test_results, start=1)
+        ]
+        style_sheet(
+            ws_res,
+            [
+                "#", "Sana", "Maktab", "Tizim", "Rol", "Sinf/Toifa", "F.I.Sh",
+                "Fan/Yo'nalish", "Ball", "Maks. ball", "To'g'ri", "Foiz", "1-bosqich", "2-bosqich", "Bo'shliqlar",
+            ],
+            res_rows,
+        )
+
+        ws_lead = wb.create_sheet("Rahbarlar AI")
+        lead_rows = []
+        for idx, r in enumerate([x for x in test_results if x.get("role") == "Maktab rahbari"], start=1):
+            ai = r.get("aiAnalysis") or {}
+            lead_rows.append([
+                idx,
+                r.get("saved_at") or r.get("date", ""),
+                f"{r.get('schoolId', '')}-maktab",
+                r.get("name", ""),
+                r.get("score", ""),
+                r.get("pct", ""),
+                ai.get("levelTitle", ""),
+                ai.get("aiOverview", ""),
+                ai.get("horizon30", ""),
+                ai.get("horizon60", ""),
+                ai.get("horizon90", ""),
+            ])
+        style_sheet(
+            ws_lead,
+            ["#", "Sana", "Maktab", "F.I.Sh", "Ball", "Foiz", "Daraja", "AI xulosa", "1-30 kun", "31-60 kun", "61-90 kun"],
+            lead_rows,
+        )
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        return (
+            buf.getvalue(),
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
     except Exception as exc:
-        logging.warning("Ma'lumotlar bazasini saqlashda xatolik: %s", exc)
+        logging.info("openpyxl ishlatilmadi (%s), .xls HTML fallback qaytariladi.", exc)
+        return generate_admin_excel_html(), "xls", "application/vnd.ms-excel"
 
 
 def build_leader_ai_summary_text(rec: dict) -> str:
@@ -255,7 +638,6 @@ def generate_admin_excel_html() -> bytes:
     td {{ border: 1px solid #cbd5e1; padding: 5px; vertical-align: top; }}
     .summary-box td {{ background: #f8fafc; font-weight: bold; }}
   
-    </style>
   </style>
 </head>
 <body>
@@ -366,6 +748,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Karmana Tumani Ta'lim Sifati Platformasi — 2026</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @keyframes fadeIn {
@@ -1357,7 +1740,10 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
             <h2 id="diagTitleHeading" class="text-lg sm:text-xl font-black text-slate-900">30 savollik test sinovi</h2>
           </div>
 
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-2">
+            <span id="diagTimerBadge" class="px-3 py-2 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-extrabold tabular-nums">
+              ⏱ 00:00
+            </span>
             <span id="diagProgressBadge" class="px-3.5 py-2 rounded-2xl bg-slate-100 text-slate-800 text-xs font-extrabold">
               Belgilandi: 0 / 30
             </span>
@@ -1939,12 +2325,103 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
   </div>
 
   <script>
-    const ADMIN_PIN = "kA6fuKNEzP";
     const STORAGE_KEYS = {
       STATE: "karmana_platform_state_v9",
       RESULTS: "karmana_platform_results_v9",
-      SEEN_SIGS: "karmana_bba_hard_used_v4"
+      SEEN_SIGS: "karmana_bba_hard_used_v4",
+      DIAG_AUTOSAVE: "karmana_diag_autosave_v2",
+      SEEN_BOOT: "karmana_seen_boot_v2"
     };
+
+    const tgWebApp = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+    try {
+      if (tgWebApp) {
+        tgWebApp.ready();
+        tgWebApp.expand();
+      }
+    } catch (err) {}
+
+    let __adminSessionPin = "";
+    let __diagTimerInterval = null;
+    let __diagStartedAt = 0;
+
+    function getAuthHeaders(extra) {
+      const h = Object.assign({ "Content-Type": "application/json" }, extra || {});
+      try {
+        if (tgWebApp && tgWebApp.initData) {
+          h["X-Telegram-Init-Data"] = tgWebApp.initData;
+        }
+      } catch (err) {}
+      return h;
+    }
+
+    function getClientUserId() {
+      try {
+        if (tgWebApp && tgWebApp.initDataUnsafe && tgWebApp.initDataUnsafe.user && tgWebApp.initDataUnsafe.user.id) {
+          return String(tgWebApp.initDataUnsafe.user.id);
+        }
+      } catch (err) {}
+      let localId = localStorage.getItem("karmana_anon_uid_v2");
+      if (!localId) {
+        localId = "u_" + Math.random().toString(36).slice(2, 12);
+        localStorage.setItem("karmana_anon_uid_v2", localId);
+      }
+      return localId;
+    }
+
+    function formatTimerMMSS(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+
+    function startDiagTimer(existingStartMs) {
+      stopDiagTimer();
+      __diagStartedAt = existingStartMs || Date.now();
+      const badge = document.getElementById("diagTimerBadge");
+      const tick = () => {
+        if (!badge) return;
+        const elapsed = Math.max(0, Math.floor((Date.now() - __diagStartedAt) / 1000));
+        badge.textContent = "⏱ " + formatTimerMMSS(elapsed);
+      };
+      tick();
+      __diagTimerInterval = setInterval(tick, 1000);
+    }
+
+    function stopDiagTimer() {
+      if (__diagTimerInterval) {
+        clearInterval(__diagTimerInterval);
+        __diagTimerInterval = null;
+      }
+    }
+
+    function saveDiagAutosave() {
+      try {
+        if (state.diagSubmitted || !Array.isArray(state.diagQuestions) || state.diagQuestions.length === 0) {
+          localStorage.removeItem(STORAGE_KEYS.DIAG_AUTOSAVE);
+          return;
+        }
+        localStorage.setItem(STORAGE_KEYS.DIAG_AUTOSAVE, JSON.stringify({
+          schoolId: state.schoolId,
+          role: state.role,
+          userName: state.userName,
+          grade: state.grade,
+          age: state.age,
+          category: state.category,
+          experience: state.experience,
+          subject: state.subject,
+          diagQuestions: state.diagQuestions,
+          diagAnswers: state.diagAnswers,
+          startedAt: __diagStartedAt || Date.now()
+        }));
+      } catch (err) {}
+    }
+
+    function clearDiagAutosave() {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.DIAG_AUTOSAVE);
+      } catch (err) {}
+    }
 
     const NEW_ASSESSMENT_SCHOOLS = new Set([
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 17, 20, 21, 22, 23, 24, 26, 27, 29, 30, 32, 33
@@ -2914,7 +3391,9 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
     async function syncGlobalUsedSignaturesFromServer() {
       try {
-        const res = await fetch("/api/questions/used");
+        const res = await fetch(`/api/questions/used?user_id=${encodeURIComponent(getClientUserId())}`, {
+          headers: getAuthHeaders()
+        });
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.signatures)) {
@@ -2942,8 +3421,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       if (batch.length > 0) {
         fetch("/api/questions/reserve", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ signatures: batch })
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ signatures: batch, userId: getClientUserId() })
         }).catch(() => {});
       }
     }
@@ -5360,6 +5839,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
       renderQuestionCards("diagQuestionsContainer", state.diagQuestions, state.diagAnswers, false, "diag");
       updateDiagCounter();
+      startDiagTimer(Date.now());
+      saveDiagAutosave();
       savePlatformState();
       goToStep(3);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -5479,6 +5960,7 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         state.diagAnswers[qIdx] = optIdx;
         renderQuestionCards("diagQuestionsContainer", state.diagQuestions, state.diagAnswers, false, "diag");
         updateDiagCounter();
+        saveDiagAutosave();
       } else if (scope === "abit") {
         state.abitAnswers[qIdx] = optIdx;
         renderQuestionCards("abitQuestionsContainer", state.abitQuestions, state.abitAnswers, false, "abit");
@@ -5534,6 +6016,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
         showToast(`Iltimos, avval barcha ${totalQ} ta savolga javob bering!`);
         return;
       }
+      stopDiagTimer();
+      clearDiagAutosave();
 
       if (isLeader) {
         const analysis = analyzePrincipalLeadershipScore(state.diagQuestions, state.diagAnswers);
@@ -6928,10 +7412,11 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       localStorage.setItem(STORAGE_KEYS.RESULTS, JSON.stringify(list.slice(0, 300)));
 
       // Natijani serverga (bot bazasiga) yuborish
+      const payload = Object.assign({ userId: getClientUserId() }, rec);
       fetch("/api/results", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(rec)
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload)
       }).catch(() => {});
     }
 
@@ -6953,8 +7438,8 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
 
     async function unlockAdminPanel() {
       const pin = document.getElementById("adminPinField").value.trim();
-      if (pin !== ADMIN_PIN) {
-        showToast("PIN kod noto'g'ri!");
+      if (!pin) {
+        showToast("Iltimos, PIN kodni kiriting!");
         return;
       }
 
@@ -6964,14 +7449,32 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       let leaderCount = list.filter(r => r.role === "Maktab rahbari").length;
 
       try {
-        const res = await fetch(`/api/admin/stats?pin=${encodeURIComponent(pin)}`);
-        if (res.ok) {
-          const data = await res.json();
-          botUsersCount = data.bot_users_count || 0;
-          serverResultsCount = data.results_count || 0;
-          leaderCount = data.leader_results_count || 0;
+        const res = await fetch("/api/admin/stats", {
+          method: "POST",
+          headers: getAuthHeaders({ "X-Admin-Pin": pin }),
+          body: JSON.stringify({})
+        });
+        if (res.status === 403) {
+          showToast("PIN kod noto'g'ri!");
+          return;
         }
-      } catch (err) {}
+        if (res.status === 429) {
+          showToast("Juda ko'p urinish. Bir oz kutib qayta urinib ko'ring.");
+          return;
+        }
+        if (!res.ok) {
+          showToast("Server bilan bog'lanishda xatolik!");
+          return;
+        }
+        const data = await res.json();
+        botUsersCount = data.bot_users_count || 0;
+        serverResultsCount = data.results_count || 0;
+        leaderCount = data.leader_results_count || 0;
+        __adminSessionPin = pin;
+      } catch (err) {
+        showToast("Server bilan bog'lanishda xatolik!");
+        return;
+      }
 
       document.getElementById("adminBotUsersCount").textContent = botUsersCount;
       document.getElementById("adminTotalResults").textContent = serverResultsCount;
@@ -6987,16 +7490,40 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
       showToast("Anti-takrorlanish tarixi tozalandi!");
     }
 
-    function downloadResultsFile(ext) {
-      const pin = document.getElementById("adminPinField").value.trim() || ADMIN_PIN;
-      if (ext === "xls") {
-        window.location.href = `/api/admin/export?pin=${encodeURIComponent(pin)}&type=xls`;
-        showToast(".XLS tahlil hisoboti serverdan yuklab olinmoqda...");
+    async function downloadResultsFile(ext) {
+      const pin = __adminSessionPin || document.getElementById("adminPinField").value.trim();
+      if (!pin) {
+        showToast("Avval PIN kod bilan kiring!");
         return;
       }
-
-      window.location.href = `/api/admin/export?pin=${encodeURIComponent(pin)}&type=csv`;
-      showToast(".CSV fayl serverdan yuklab olinmoqda...");
+      const reqType = ext === "csv" ? "csv" : "xls";
+      try {
+        showToast("Hisobot tayyorlanmoqda...");
+        const res = await fetch(`/api/admin/export?type=${encodeURIComponent(reqType)}`, {
+          method: "POST",
+          headers: getAuthHeaders({ "X-Admin-Pin": pin }),
+          body: JSON.stringify({ type: reqType })
+        });
+        if (!res.ok) {
+          showToast(res.status === 403 ? "PIN kod noto'g'ri!" : "Yuklab olishda xatolik!");
+          return;
+        }
+        const blob = await res.blob();
+        const disp = res.headers.get("Content-Disposition") || "";
+        const m = disp.match(/filename="([^"]+)"/);
+        const fname = m ? m[1] : `karmana_admin_hisobot.${reqType}`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast(`${fname} yuklab olindi!`);
+      } catch (err) {
+        showToast("Yuklab olishda tarmoq xatoligi!");
+      }
     }
 
     
@@ -8546,8 +9073,45 @@ PLATFORM_HTML = r"""<!DOCTYPE html>
           }
         }, true);
 
-        // Start full boot animation on page entry
-        runAiBootSequence(false);
+        // Returning users skip full boot overlay for instant load
+        try {
+          if (localStorage.getItem(STORAGE_KEYS.SEEN_BOOT) === "1") {
+            dismissAiBoot();
+          } else {
+            localStorage.setItem(STORAGE_KEYS.SEEN_BOOT, "1");
+            runAiBootSequence(false);
+          }
+        } catch (err) {
+          runAiBootSequence(false);
+        }
+
+        // Restore in-progress diagnostic answers if user reloaded accidentally
+        try {
+          const savedRaw = localStorage.getItem(STORAGE_KEYS.DIAG_AUTOSAVE);
+          if (savedRaw) {
+            const saved = JSON.parse(savedRaw);
+            if (saved && Array.isArray(saved.diagQuestions) && saved.diagQuestions.length > 0) {
+              Object.assign(state, {
+                schoolId: saved.schoolId || state.schoolId,
+                role: saved.role || state.role,
+                userName: saved.userName || state.userName,
+                grade: saved.grade || state.grade,
+                age: saved.age || state.age,
+                category: saved.category || state.category,
+                experience: saved.experience || state.experience,
+                subject: saved.subject || state.subject,
+                diagQuestions: saved.diagQuestions,
+                diagAnswers: saved.diagAnswers || {},
+                diagSubmitted: false
+              });
+              renderQuestionCards("diagQuestionsContainer", state.diagQuestions, state.diagAnswers, false, "diag");
+              updateDiagCounter();
+              startDiagTimer(saved.startedAt || Date.now());
+              goToStep(3);
+              showToast("Yakunlanmagan testingiz tiklandi!");
+            }
+          }
+        } catch (err) {}
       } catch (err) {
         dismissAiBoot();
       }
@@ -10022,6 +10586,14 @@ def is_admin_user(user_id: int) -> bool:
 
 def main_menu_keyboard(lang: str = "uz") -> InlineKeyboardMarkup:
     t = I18N_BOT.get(lang, I18N_BOT["uz"])
+    ext_labels = {
+        "uz": ("🔥 Kunlik savol (+XP)", "🏆 Haftalik Top", "🏅 Sertifikatim"),
+        "en": ("🔥 Daily Quiz (+XP)", "🏆 Weekly Top", "🏅 My Certificate"),
+        "de": ("🔥 Tagesfrage (+XP)", "🏆 Wochen-Top", "🏅 Mein Zertifikat"),
+        "fr": ("🔥 Quiz du jour (+XP)", "🏆 Top Hebdo", "🏅 Mon Certificat"),
+        "ru": ("🔥 Вопрос дня (+XP)", "🏆 Топ недели", "🏅 Мой сертификат"),
+        "tr": ("🔥 Günlük Soru (+XP)", "🏆 Haftalık Top", "🏅 Sertifikam"),
+    }.get(lang, ("🔥 Kunlik savol (+XP)", "🏆 Haftalik Top", "🏅 Sertifikatim"))
     buttons = [
         [
             InlineKeyboardButton(
@@ -10030,14 +10602,19 @@ def main_menu_keyboard(lang: str = "uz") -> InlineKeyboardMarkup:
             )
         ],
         [
+            InlineKeyboardButton(text=ext_labels[0], callback_data="daily_quiz_open"),
+            InlineKeyboardButton(text=ext_labels[1], callback_data="weekly_top_open"),
+        ],
+        [
+            InlineKeyboardButton(text=ext_labels[2], callback_data="my_certificate_pdf"),
             InlineKeyboardButton(text=t["btn_rank"], callback_data="info_ranking"),
+        ],
+        [
             InlineKeyboardButton(text=t["btn_abitur"], callback_data="info_abitur"),
-        ],
-        [
             InlineKeyboardButton(text=t["btn_lang_contest"], callback_data="info_xorijiy"),
-            InlineKeyboardButton(text=t["btn_help"], callback_data="info_help"),
         ],
         [
+            InlineKeyboardButton(text=t["btn_help"], callback_data="info_help"),
             InlineKeyboardButton(text=t["btn_change_lang"], callback_data="open_lang_picker"),
         ],
     ]
@@ -10084,7 +10661,26 @@ async def prompt_registration(message: Message, state: FSMContext, lang: str = "
 @router.message(CommandStart())
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
-    saved_lang = user_languages.get(message.from_user.id) if message.from_user else None
+    uid = message.from_user.id if message.from_user else None
+    saved_lang = user_languages.get(uid) if uid else None
+    # Ro'yxatdan o'tgan foydalanuvchiga darhol asosiy menyuni ko'rsatish
+    if uid and uid in registered_users and saved_lang in I18N_BOT:
+        u = registered_users[uid]
+        t = I18N_BOT[saved_lang]
+        role_label = t.get(
+            {"O'quvchi": "role_student", "O'qituvchi": "role_teacher", "Maktab rahbari": "role_leader"}.get(u.get("role", ""), "role_student"),
+            u.get("role", ""),
+        )
+        await message.answer(
+            t["welcome_back"].format(
+                name=html.escape(u["full_name"]),
+                school=u["school"],
+                role=html.escape(role_label),
+            ),
+            reply_markup=main_menu_keyboard(saved_lang),
+            parse_mode="HTML",
+        )
+        return
     boot_copy = {
         "en": ("Initializing AI core...", "33 schools & 6 languages connected", "Zuhra AI Online!"),
         "de": ("KI-Kern wird gestartet...", "33 Schulen & 6 Sprachen verbunden", "Zuhra AI bereit!"),
@@ -10178,7 +10774,7 @@ async def cb_set_lang(callback: CallbackQuery, state: FSMContext) -> None:
 async def cmd_admin(message: Message) -> None:
     user_id = message.from_user.id
     parts = (message.text or "").strip().split(maxsplit=1)
-    if len(parts) == 2 and parts[1].strip() == ADMIN_PIN:
+    if len(parts) == 2 and _verify_admin_pin(parts[1]):
         authenticated_admins.add(user_id)
 
     if not is_admin_user(user_id):
@@ -10233,45 +10829,84 @@ async def cb_admin_stats(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "admin_export_xls")
 async def cb_admin_export_xls(callback: CallbackQuery) -> None:
+    lang = get_user_lang(callback.from_user.id)
+    denied = {"uz": "Ruxsat yo'q!", "en": "Access denied!", "de": "Zugriff verweigert!", "fr": "Accès refusé !", "ru": "Доступ запрещён!", "tr": "Erişim reddedildi!"}.get(lang, "Access denied!")
     if not is_admin_user(callback.from_user.id):
-        await callback.answer("Ruxsat yo'q!", show_alert=True)
+        await callback.answer(denied, show_alert=True)
         return
-    xls_bytes = generate_admin_excel_html()
-    filename = f"karmana_admin_hisobot_{datetime.now().strftime('%Y-%m-%d_%H-%M')}.xls"
+    file_bytes, ext, _ = generate_admin_xlsx_bytes()
+    filename = f"karmana_admin_hisobot_{datetime.now().strftime('%Y-%m-%d_%H-%M')}.{ext}"
+    caption_tpl = {
+        "uz": "📥 <b>Excel hisobot tayyor ({ext})!</b>\n👥 Foydalanuvchilar: {u} | 📝 Test natijalari: {r}",
+        "en": "📥 <b>Excel report ready ({ext})!</b>\n👥 Users: {u} | 📝 Test results: {r}",
+        "de": "📥 <b>Excel-Bericht bereit ({ext})!</b>\n👥 Nutzer: {u} | 📝 Testergebnisse: {r}",
+        "fr": "📥 <b>Rapport Excel prêt ({ext}) !</b>\n👥 Utilisateurs : {u} | 📝 Résultats : {r}",
+        "ru": "📥 <b>Excel-отчёт готов ({ext})!</b>\n👥 Пользователи: {u} | 📝 Результаты: {r}",
+        "tr": "📥 <b>Excel raporu hazır ({ext})!</b>\n👥 Kullanıcılar: {u} | 📝 Sonuçlar: {r}",
+    }.get(lang, "📥 <b>Excel report ({ext})</b>\n👥 {u} | 📝 {r}")
+    sent_msg = {
+        "uz": "Excel fayl yuborildi!",
+        "en": "Excel file sent!",
+        "de": "Excel-Datei gesendet!",
+        "fr": "Fichier Excel envoyé !",
+        "ru": "Файл Excel отправлен!",
+        "tr": "Excel dosyası gönderildi!",
+    }.get(lang, "Sent!")
     if callback.message:
         await callback.message.answer_document(
-            document=BufferedInputFile(xls_bytes, filename=filename),
-            caption=(
-                "📥 <b>Excel hisobot tayyor!</b>\n"
-                f"👥 Foydalanuvchilar: {len(registered_users)} | 📝 Test natijalari: {len(test_results)}"
-            ),
+            document=BufferedInputFile(file_bytes, filename=filename),
+            caption=caption_tpl.format(ext=ext.upper(), u=len(registered_users), r=len(test_results)),
             parse_mode="HTML",
         )
-    await callback.answer("Excel fayl yuborildi!")
+    await callback.answer(sent_msg)
 
 
 @router.callback_query(F.data == "admin_leaders_ai")
 async def cb_admin_leaders_ai(callback: CallbackQuery) -> None:
+    lang = get_user_lang(callback.from_user.id)
+    denied = {"uz": "Ruxsat yo'q!", "en": "Access denied!", "de": "Zugriff verweigert!", "fr": "Accès refusé !", "ru": "Доступ запрещён!", "tr": "Erişim reddedildi!"}.get(lang, "Access denied!")
     if not is_admin_user(callback.from_user.id):
-        await callback.answer("Ruxsat yo'q!", show_alert=True)
+        await callback.answer(denied, show_alert=True)
         return
     leader_rows = [r for r in test_results if r.get("role") == "Maktab rahbari"]
     if not leader_rows:
+        empty_txt = {
+            "uz": "Hozircha maktab rahbarlari tomonidan test topshirilmagan.",
+            "en": "No school leaders have completed the test yet.",
+            "de": "Noch keine Schulleitungstests vorhanden.",
+            "fr": "Aucun test de direction n'a encore été soumis.",
+            "ru": "Пока нет результатов тестов руководителей школ.",
+            "tr": "Henüz okul müdürü testi tamamlanmadı.",
+        }.get(lang, "No leader tests yet.")
         if callback.message:
-            await callback.message.answer("Hozircha maktab rahbarlari tomonidan test topshirilmagan.")
+            await callback.message.answer(empty_txt)
         await callback.answer()
         return
 
+    hdr_tpl = {
+        "uz": "🤖 <b>Maktab rahbari #{i} — AI tahlil</b>\n\n",
+        "en": "🤖 <b>School Leader #{i} — AI Analysis</b>\n\n",
+        "de": "🤖 <b>Schulleitung #{i} — KI-Analyse</b>\n\n",
+        "fr": "🤖 <b>Direction #{i} — Analyse IA</b>\n\n",
+        "ru": "🤖 <b>Руководитель #{i} — ИИ-анализ</b>\n\n",
+        "tr": "🤖 <b>Okul Müdürü #{i} — YZ Analizi</b>\n\n",
+    }.get(lang, "🤖 <b>Leader #{i}</b>\n\n")
     for idx, rec in enumerate(leader_rows[:5], start=1):
         if callback.message:
             await callback.message.answer(
-                f"🤖 <b>Maktab rahbari #{idx} — AI tahlil</b>\n\n" + build_leader_ai_summary_text(rec),
+                hdr_tpl.format(i=idx) + build_leader_ai_summary_text(rec),
                 parse_mode="HTML",
             )
     if len(leader_rows) > 5 and callback.message:
-        await callback.message.answer(
-            f"Jami {len(leader_rows)} ta rahbar testi bor. To'liq ro'yxat Excel hisobotda mavjud."
-        )
+        more_tpl = {
+            "uz": "Jami {n} ta rahbar testi bor. To'liq ro'yxat Excel hisobotda mavjud.",
+            "en": "Total {n} leader tests. Full list is in the Excel report.",
+            "de": "Insgesamt {n} Schulleitungstests. Vollständige Liste im Excel-Bericht.",
+            "fr": "Total {n} tests de direction. Liste complète dans le rapport Excel.",
+            "ru": "Всего {n} тестов руководителей. Полный список в отчёте Excel.",
+            "tr": "Toplam {n} müdür testi. Tam liste Excel raporunda.",
+        }.get(lang, "Total {n} leader tests.")
+        await callback.message.answer(more_tpl.format(n=len(leader_rows)))
     await callback.answer()
 
 
@@ -10391,6 +11026,9 @@ async def cb_help(callback: CallbackQuery) -> None:
     await callback.answer()
 
 
+_html_etag_cache: dict[str, str] = {}
+
+
 async def handle_index(request: web.Request) -> web.Response:
     lang = request.query.get("lang", "uz").strip().lower()
     if lang not in I18N_BOT:
@@ -10400,7 +11038,18 @@ async def handle_index(request: web.Request) -> web.Response:
         f'window.__platformLang = "{lang}";',
         1,
     )
-    return web.Response(text=html_out, content_type="text/html", charset="utf-8")
+    etag = _html_etag_cache.get(lang)
+    if not etag:
+        etag = f'"{hashlib.md5(html_out.encode("utf-8")).hexdigest()}"'
+        _html_etag_cache[lang] = etag
+    if request.headers.get("If-None-Match") == etag:
+        return web.Response(status=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
+    return web.Response(
+        text=html_out,
+        content_type="text/html",
+        charset="utf-8",
+        headers={"ETag": etag, "Cache-Control": "no-cache"},
+    )
 
 
 async def handle_health(request: web.Request) -> web.Response:
@@ -10421,6 +11070,8 @@ _TTS_LANG_MAP = {
 
 
 async def handle_tts(request: web.Request) -> web.Response:
+    if not _check_rate_limit(request, "tts", limit=30, window_sec=60):
+        return web.Response(status=429, text="Too many requests")
     lang = request.query.get("lang", "uz").strip().lower()
     text = request.query.get("text", "").strip()
     if not text:
@@ -10451,7 +11102,13 @@ async def handle_tts(request: web.Request) -> web.Response:
         "Referer": "https://translate.google.com/",
     }
     try:
-        async with ClientSession() as session:
+        session = http_session
+        if session is None or session.closed:
+            session = ClientSession()
+            _own_session = True
+        else:
+            _own_session = False
+        try:
             async with session.get(tts_url, params=params, headers=headers, timeout=ClientTimeout(total=10)) as resp:
                 if resp.status == 200:
                     audio_bytes = await resp.read()
@@ -10466,6 +11123,9 @@ async def handle_tts(request: web.Request) -> web.Response:
                             headers={"Cache-Control": "public, max-age=86400"},
                         )
                 logging.warning("TTS HTTP %s for lang=%s", resp.status, tl)
+        finally:
+            if _own_session:
+                await session.close()
     except Exception as e:
         logging.warning("TTS error for lang=%s: %s", tl, e)
 
@@ -10629,8 +11289,15 @@ async def handle_live_translate(request: web.Request) -> web.Response:
     if cur_chunk:
         chunks.append(cur_chunk)
 
+    if not _check_rate_limit(request, "translate", limit=25, window_sec=60):
+        return web.json_response({"ok": False, "error": "Too many requests"}, status=429)
+
     sem = asyncio.Semaphore(2)
-    async with ClientSession() as session:
+    session = http_session
+    _own_tr_session = session is None or session.closed
+    if _own_tr_session:
+        session = ClientSession()
+    try:
         async def run_chunk(chunk: list[tuple[int, str]]) -> None:
             async with sem:
                 joined = _BATCH_SEP.join(it for _, it in chunk)
@@ -10649,11 +11316,17 @@ async def handle_live_translate(request: web.Request) -> web.Response:
                     _cache_put(target, orig_text, tr_joined.strip())
 
         await asyncio.gather(*(run_chunk(c) for c in chunks))
+    finally:
+        if _own_tr_session:
+            await session.close()
 
     return web.json_response({"ok": True, "target": target, "translations": results})
 
 
 async def handle_save_result(request: web.Request) -> web.Response:
+    if not _check_rate_limit(request, "results", limit=20, window_sec=60):
+        return web.json_response({"ok": False, "error": "Too many requests"}, status=429)
+
     try:
         data = await request.json()
     except Exception:
@@ -10662,10 +11335,32 @@ async def handle_save_result(request: web.Request) -> web.Response:
     if not isinstance(data, dict):
         return web.json_response({"ok": False, "error": "Invalid payload"}, status=400)
 
+    user_key, tg_user = _resolve_request_user_key(request, data)
+    if REQUIRE_INIT_DATA and tg_user is None:
+        return web.json_response({"ok": False, "error": "Invalid Telegram initData"}, status=401)
+
+    # Server tomonida ball va maydonlarni asosiy tekshirish
+    try:
+        score = float(data.get("score", 0))
+        max_score = float(data.get("maxScore", 100))
+        if max_score <= 0 or max_score > 250 or score < 0 or score > max_score + 0.5:
+            return web.json_response({"ok": False, "error": "Score out of valid bounds"}, status=400)
+        data["score"] = round(score, 2)
+        data["maxScore"] = round(max_score, 2)
+        data["pct"] = round(min(100.0, max(0.0, (score / max_score) * 100.0)), 1)
+    except Exception:
+        return web.json_response({"ok": False, "error": "Invalid score fields"}, status=400)
+
+    data["name"] = str(data.get("name", ""))[:120]
+    data["subject"] = str(data.get("subject", ""))[:160]
+    data["gaps"] = str(data.get("gaps", ""))[:1000]
     data["saved_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    data["init_data_verified"] = bool(tg_user is not None)
+    if tg_user and tg_user.get("id"):
+        data["tg_user_id"] = int(tg_user["id"])
+
     test_results.insert(0, data)
-    del test_results[2000:]
-    save_data_store()
+    save_test_result_db(data, user_key=user_key)
 
     if data.get("role") == "Maktab rahbari":
         asyncio.create_task(notify_admins_about_leader_result(data))
@@ -10674,8 +11369,17 @@ async def handle_save_result(request: web.Request) -> web.Response:
 
 
 async def handle_admin_stats(request: web.Request) -> web.Response:
-    pin = request.query.get("pin", "").strip()
-    if pin != ADMIN_PIN:
+    if not _check_rate_limit(request, "admin", limit=15, window_sec=60):
+        return web.json_response({"ok": False, "error": "Too many requests"}, status=429)
+
+    body = None
+    if request.method == "POST":
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+    pin = _extract_admin_pin(request, body)
+    if not _verify_admin_pin(pin):
         return web.json_response({"ok": False, "error": "Unauthorized"}, status=403)
     leader_count = sum(1 for r in test_results if r.get("role") == "Maktab rahbari")
     return web.json_response(
@@ -10689,11 +11393,24 @@ async def handle_admin_stats(request: web.Request) -> web.Response:
 
 
 async def handle_admin_export(request: web.Request) -> web.Response:
-    pin = request.query.get("pin", "").strip()
-    if pin != ADMIN_PIN:
+    if not _check_rate_limit(request, "admin", limit=10, window_sec=60):
+        return web.Response(text="Too many requests", status=429)
+
+    body = None
+    if request.method == "POST":
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+    pin = _extract_admin_pin(request, body)
+    if not _verify_admin_pin(pin):
         return web.Response(text="Unauthorized", status=403)
 
-    export_type = request.query.get("type", "xls").lower()
+    export_type = (
+        str(body.get("type", "")).lower()
+        if isinstance(body, dict) and body.get("type")
+        else request.query.get("type", "xls").lower()
+    )
     date_tag = datetime.now().strftime("%Y-%m-%d")
 
     if export_type == "csv":
@@ -10717,7 +11434,7 @@ async def handle_admin_export(request: web.Request) -> web.Response:
             ai = r.get("aiAnalysis") or {}
             row = [
                 "Test natijasi",
-                r.get("date", ""),
+                r.get("saved_at") or r.get("date", ""),
                 f"{r.get('schoolId', '')}-maktab",
                 r.get("role", ""),
                 r.get("name", ""),
@@ -10729,9 +11446,9 @@ async def handle_admin_export(request: web.Request) -> web.Response:
                 ai.get("aiOverview") or r.get("gaps", ""),
             ]
             lines.append(";".join(f'"{str(v).replace(chr(34), chr(34)*2)}"' for v in row))
-        body = ("\uFEFF" + "\n".join(lines)).encode("utf-8")
+        body_bytes = ("\uFEFF" + "\n".join(lines)).encode("utf-8")
         return web.Response(
-            body=body,
+            body=body_bytes,
             content_type="text/csv",
             charset="utf-8",
             headers={
@@ -10739,20 +11456,21 @@ async def handle_admin_export(request: web.Request) -> web.Response:
             },
         )
 
-    xls_bytes = generate_admin_excel_html()
+    file_bytes, ext, content_type = generate_admin_xlsx_bytes()
     return web.Response(
-        body=xls_bytes,
-        content_type="application/vnd.ms-excel",
-        charset="utf-8",
+        body=file_bytes,
+        content_type=content_type,
         headers={
-            "Content-Disposition": f'attachment; filename="karmana_admin_hisobot_{date_tag}.xls"'
+            "Content-Disposition": f'attachment; filename="karmana_admin_hisobot_{date_tag}.{ext}"'
         },
     )
 
 
 async def handle_get_used_questions(request: web.Request) -> web.Response:
+    user_key, _ = _resolve_request_user_key(request)
+    sigs = user_used_signatures.get(user_key, set())
     return web.json_response(
-        {"ok": True, "signatures": list(used_question_signatures)[-25000:]}
+        {"ok": True, "user_key": user_key, "signatures": list(sigs)[-5000:]}
     )
 
 
@@ -10766,28 +11484,925 @@ async def handle_reserve_questions(request: web.Request) -> web.Response:
     if not isinstance(sigs, list):
         return web.json_response({"ok": False, "error": "Invalid signatures"}, status=400)
 
+    user_key, _ = _resolve_request_user_key(request, data)
+    bucket = user_used_signatures[user_key]
+
     accepted = []
     rejected = []
-    for s in sigs:
-        key = str(s).strip()
+    for s in sigs[:300]:
+        key = str(s).strip()[:160]
         if not key:
             continue
-        if key in used_question_signatures:
+        if key in bucket:
             rejected.append(key)
         else:
-            used_question_signatures.add(key)
+            bucket.add(key)
             accepted.append(key)
 
     if accepted:
-        save_data_store()
+        save_used_signatures_db(user_key, accepted)
 
     return web.json_response(
-        {"ok": True, "accepted": accepted, "rejected": rejected, "total_used": len(used_question_signatures)}
+        {"ok": True, "accepted": accepted, "rejected": rejected, "total_used": len(bucket)}
     )
 
 
+# ===========================================================================
+# === V3: KUNLIK SAVOL + STREAK (XP), HAFTALIK TOP & PDF SERTIFIKAT ===
+# ===========================================================================
+from datetime import timedelta, timezone
+
+TASHKENT_TZ = timezone(timedelta(hours=5))
+ENABLE_DAILY_REMINDER = os.environ.get("DAILY_REMINDER", "1").strip() == "1"
+
+STREAK_MILESTONES: dict[int, tuple[int, str]] = {
+    3: (25, "🔥 3 kunlik seriya"),
+    7: (60, "⚡ 7 kunlik faol"),
+    14: (120, "🌟 14 kunlik yulduz"),
+    30: (250, "👑 30 kunlik chempion"),
+}
+
+DAILY_QUIZ_BANK: list[dict] = [
+    {
+        "topic": "Matematika",
+        "q": "2x + 7 = 21 tenglamaning ildizi nechaga teng?",
+        "opts": ["6", "7", "8", "14"],
+        "ans": 1,
+        "exp": "2x = 21 − 7 = 14, demak x = 7.",
+    },
+    {
+        "topic": "Finlyandiya metodikasi",
+        "q": "Finlyandiya ta'lim tizimida baholashning asosiy maqsadi nima?",
+        "opts": [
+            "O'quvchilarni qattiq jazolash",
+            "O'quvchining o'sishini va tafakkurini qo'llab-quvvatlash",
+            "Faqat yakuniy imtihon ballini qo'yish",
+            "Sinfdoshlar bilan solishtirish",
+        ],
+        "ans": 1,
+        "exp": "Finlyandiyada baholash formativ bo'lib, o'quvchi o'z kuchli va zaif tomonlarini ko'rishiga xizmat qiladi.",
+    },
+    {
+        "topic": "Ingliz tili",
+        "q": "Choose the correct option: She _____ to school every day.",
+        "opts": ["go", "goes", "going", "gone"],
+        "ans": 1,
+        "exp": "Present Simple'da he/she/it bilan fe'lga -s/-es qo'shiladi: goes.",
+    },
+    {
+        "topic": "Fizika",
+        "q": "Tezlikning XBS (SI) dagi asosiy o'lchov birligi qaysi?",
+        "opts": ["km/soat", "m/s", "m/s²", "N"],
+        "ans": 1,
+        "exp": "SI tizimida masofa metrda, vaqt sekundda o'lchanadi: m/s.",
+    },
+    {
+        "topic": "Mantiq",
+        "q": "Ketma-ketlikni davom ettiring: 2, 6, 12, 20, 30, ?",
+        "opts": ["36", "40", "42", "44"],
+        "ans": 2,
+        "exp": "Ayirmalar +4, +6, +8, +10, +12 bo'ladi: 30 + 12 = 42.",
+    },
+    {
+        "topic": "Matematika",
+        "q": "To'g'ri to'rtburchakning eni 6 sm, bo'yi 9 sm bo'lsa, perimetri nechaga teng?",
+        "opts": ["15 sm", "30 sm", "54 sm", "27 sm"],
+        "ans": 1,
+        "exp": "P = 2 × (a + b) = 2 × (6 + 9) = 30 sm.",
+    },
+    {
+        "topic": "Kimyo",
+        "q": "Suvning kimyoviy formulasi qaysi?",
+        "opts": ["CO₂", "H₂O", "NaCl", "O₂"],
+        "ans": 1,
+        "exp": "Suv molekulasi 2 ta vodorod va 1 ta kislorod atomidan iborat: H₂O.",
+    },
+    {
+        "topic": "Ingliz tili",
+        "q": "What is the synonym of 'important'?",
+        "opts": ["tiny", "crucial", "quiet", "slow"],
+        "ans": 1,
+        "exp": "'Crucial' so'zi 'muhim / hal qiluvchi' ma'nosida 'important' ga sinonim.",
+    },
+    {
+        "topic": "Ona tili",
+        "q": "Qaysi gap bo'lagi 'kim?' yoki 'nima?' so'rog'iga javob beradi?",
+        "opts": ["Kesim", "Ega", "To'ldiruvchi", "Aniqlovchi"],
+        "ans": 1,
+        "exp": "Ega bosh kelishikdagi so'z bo'lib, 'kim?' yoki 'nima?' so'rog'iga javob beradi.",
+    },
+    {
+        "topic": "Biologiya",
+        "q": "O'simliklarda fotosintez jarayoni asosan qaysi organoidda kechadi?",
+        "opts": ["Mitoxondriya", "Xloroplast", "Ribosoma", "Yadro"],
+        "ans": 1,
+        "exp": "Xloroplastlardagi xlorofill yorug'lik energiyasini yutib, fotosintezni amalga oshiradi.",
+    },
+    {
+        "topic": "Geografiya",
+        "q": "Karmana tumani qaysi viloyat tarkibida joylashgan?",
+        "opts": ["Buxoro", "Navoiy", "Samarqand", "Jizzax"],
+        "ans": 1,
+        "exp": "Karmana tumani Navoiy viloyatining qadimiy va yirik tumanlaridan biri.",
+    },
+    {
+        "topic": "Informatika",
+        "q": "1 bayt nechta bitdan iborat?",
+        "opts": ["4 bit", "8 bit", "16 bit", "1024 bit"],
+        "ans": 1,
+        "exp": "Axborotning asosiy o'lchov birligi: 1 bayt = 8 bit.",
+    },
+    {
+        "topic": "Tarix",
+        "q": "Buyuk Ipak yo'lining markaziy qismi qaysi hududdan o'tgan?",
+        "opts": ["Skandinaviya", "Markaziy Osiyo", "Janubiy Amerika", "Avstraliya"],
+        "ans": 1,
+        "exp": "Buyuk Ipak yo'li Sharq va G'arbni Markaziy Osiyo orqali bog'lagan.",
+    },
+    {
+        "topic": "Matematika",
+        "q": "120 ning 25% i nechaga teng?",
+        "opts": ["20", "25", "30", "40"],
+        "ans": 2,
+        "exp": "25% = 1/4 qism, demak 120 ÷ 4 = 30.",
+    },
+    {
+        "topic": "Pedagogika",
+        "q": "Blum taksonomiyasida eng yuqori tafakkur darajasi qaysi?",
+        "opts": ["Esga tushirish", "Tushunish", "Qo'llash", "Yaratish"],
+        "ans": 3,
+        "exp": "Yangilangan Blum taksonomiyasida eng yuqori bosqich — Yaratish (Creating).",
+    },
+    {
+        "topic": "Ingliz tili",
+        "q": "Past tense of the verb 'write' is:",
+        "opts": ["writed", "wrote", "written", "writing"],
+        "ans": 1,
+        "exp": "'Write' noto'g'ri fe'l: write – wrote – written.",
+    },
+    {
+        "topic": "Fizika",
+        "q": "Om qonuniga ko'ra tok kuchi formulasini toping:",
+        "opts": ["I = U · R", "I = U / R", "I = R / U", "I = U + R"],
+        "ans": 1,
+        "exp": "Zanjirning bir qismi uchun Om qonuni: I = U / R.",
+    },
+    {
+        "topic": "Mantiq",
+        "q": "Soat 3:00 da soat va minut millari orasidagi burchak necha gradus?",
+        "opts": ["60°", "75°", "90°", "120°"],
+        "ans": 2,
+        "exp": "Har bir soat bo'lagi 30°: 3 × 30° = 90°.",
+    },
+    {
+        "topic": "Matematika",
+        "q": "Uchburchakning ichki burchaklari yig'indisi necha gradus?",
+        "opts": ["90°", "180°", "270°", "360°"],
+        "ans": 1,
+        "exp": "Evklid geometriyasida har qanday uchburchak ichki burchaklari yig'indisi 180°.",
+    },
+    {
+        "topic": "Informatika",
+        "q": "Python'da ro'yxat oxiriga element qo'shish metodi qaysi?",
+        "opts": [".add()", ".push()", ".append()", ".insert_end()"],
+        "ans": 2,
+        "exp": "Python list obyektida oxiriga element qo'shish uchun .append() ishlatiladi.",
+    },
+]
+
+
+def _today_tashkent_str() -> str:
+    return datetime.now(TASHKENT_TZ).strftime("%Y-%m-%d")
+
+
+def _yesterday_tashkent_str() -> str:
+    return (datetime.now(TASHKENT_TZ) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def get_daily_question_for_date(date_str: str | None = None) -> tuple[str, dict]:
+    d_str = date_str or _today_tashkent_str()
+    idx = int(hashlib.sha256(d_str.encode("utf-8")).hexdigest(), 16) % len(DAILY_QUIZ_BANK)
+    return d_str, DAILY_QUIZ_BANK[idx]
+
+
+def get_user_progress(user_id: int) -> dict:
+    with _get_db_conn() as conn:
+        row = conn.execute(
+            "SELECT xp, streak, best_streak, total_quizzes, correct_quizzes, last_quiz_date FROM user_progress WHERE user_id = ?",
+            (int(user_id),),
+        ).fetchone()
+    if not row:
+        return {
+            "xp": 0,
+            "streak": 0,
+            "best_streak": 0,
+            "total_quizzes": 0,
+            "correct_quizzes": 0,
+            "last_quiz_date": None,
+        }
+    return {
+        "xp": int(row[0]),
+        "streak": int(row[1]),
+        "best_streak": int(row[2]),
+        "total_quizzes": int(row[3]),
+        "correct_quizzes": int(row[4]),
+        "last_quiz_date": row[5],
+    }
+
+
+def record_daily_quiz_answer(user_id: int, quiz_date: str, chosen_idx: int) -> dict:
+    _, q_obj = get_daily_question_for_date(quiz_date)
+    is_correct = chosen_idx == q_obj["ans"]
+    prog = get_user_progress(user_id)
+
+    if prog["last_quiz_date"] == quiz_date:
+        return {
+            "already_answered": True,
+            "is_correct": is_correct,
+            "xp_earned": 0,
+            "bonus_label": None,
+            "progress": prog,
+            "question": q_obj,
+        }
+
+    yesterday = _yesterday_tashkent_str()
+    if prog["last_quiz_date"] == yesterday:
+        new_streak = prog["streak"] + 1
+    else:
+        new_streak = 1
+
+    best_streak = max(prog["best_streak"], new_streak)
+    xp_earned = 15 if is_correct else 5
+    bonus_label = None
+    if new_streak in STREAK_MILESTONES:
+        b_xp, b_lbl = STREAK_MILESTONES[new_streak]
+        xp_earned += b_xp
+        bonus_label = f"{b_lbl} (+{b_xp} XP bonus!)"
+
+    new_xp = prog["xp"] + xp_earned
+    new_total = prog["total_quizzes"] + 1
+    new_correct = prog["correct_quizzes"] + (1 if is_correct else 0)
+    school_id = int((registered_users.get(user_id) or {}).get("school") or 0)
+
+    with _get_db_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO user_progress
+            (user_id, xp, streak, best_streak, total_quizzes, correct_quizzes, last_quiz_date, last_reminded_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT last_reminded_date FROM user_progress WHERE user_id = ?))
+            """,
+            (user_id, new_xp, new_streak, best_streak, new_total, new_correct, quiz_date, user_id),
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO daily_quiz_log (user_id, school_id, quiz_date, is_correct, xp_earned)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, school_id, quiz_date, 1 if is_correct else 0, xp_earned),
+        )
+        conn.commit()
+
+    return {
+        "already_answered": False,
+        "is_correct": is_correct,
+        "xp_earned": xp_earned,
+        "bonus_label": bonus_label,
+        "progress": {
+            "xp": new_xp,
+            "streak": new_streak,
+            "best_streak": best_streak,
+            "total_quizzes": new_total,
+            "correct_quizzes": new_correct,
+            "last_quiz_date": quiz_date,
+        },
+        "question": q_obj,
+    }
+
+
+def _daily_quiz_keyboard(date_str: str, opts: list[str]) -> InlineKeyboardMarkup:
+    letters = ["A", "B", "C", "D"]
+    rows = []
+    for i, opt in enumerate(opts):
+        short = opt if len(opt) <= 36 else opt[:33] + "…"
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{letters[i]}) {short}",
+                callback_data=f"dq:{date_str}:{i}",
+            )
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _send_daily_quiz(target_msg: Message, user_id: int) -> None:
+    date_str, q_obj = get_daily_question_for_date()
+    prog = get_user_progress(user_id)
+    if prog["last_quiz_date"] == date_str:
+        await target_msg.answer(
+            f"✅ <b>Bugungi savolga javob bergansiz!</b>\n\n"
+            f"🔥 Joriy seriya (Streak): <b>{prog['streak']} kun</b>\n"
+            f"🏅 Rekord seriya: <b>{prog['best_streak']} kun</b>\n"
+            f"⭐ Jami XP: <b>{prog['xp']} XP</b>\n\n"
+            f"Ertaga yangi savol kutib qoladi! Bugun esa WebApp'da to'liq test ishlab ko'ring.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🏆 Haftalik Top", callback_data="weekly_top_open")],
+                [InlineKeyboardButton(text="🏅 Sertifikatim", callback_data="my_certificate_pdf")],
+            ]),
+            parse_mode="HTML",
+        )
+        return
+
+    text_msg = (
+        f"🔥 <b>Kunlik savol · {date_str}</b>\n"
+        f"📚 Mavzu: <b>{html.escape(q_obj['topic'])}</b> | "
+        f"🔥 Streak: <b>{prog['streak']} kun</b> | ⭐ <b>{prog['xp']} XP</b>\n\n"
+        f"❓ <b>{html.escape(q_obj['q'])}</b>\n\n"
+        f"To'g'ri javob: <b>+15 XP</b> · Urinish: <b>+5 XP</b>"
+    )
+    await target_msg.answer(
+        text_msg,
+        reply_markup=_daily_quiz_keyboard(date_str, q_obj["opts"]),
+        parse_mode="HTML",
+    )
+
+
+@router.message(Command("daily"))
+async def cmd_daily(message: Message) -> None:
+    if message.from_user:
+        await _send_daily_quiz(message, message.from_user.id)
+
+
+@router.callback_query(F.data == "daily_quiz_open")
+async def cb_daily_quiz_open(callback: CallbackQuery) -> None:
+    if callback.message:
+        await _send_daily_quiz(callback.message, callback.from_user.id)
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("dq:"))
+async def cb_daily_quiz_answer(callback: CallbackQuery) -> None:
+    parts = (callback.data or "").split(":")
+    if len(parts) != 3 or not parts[2].isdigit():
+        await callback.answer("Noto'g'ri ma'lumot", show_alert=True)
+        return
+    date_str, chosen_idx = parts[1], int(parts[2])
+    res = record_daily_quiz_answer(callback.from_user.id, date_str, chosen_idx)
+    prog = res["progress"]
+    q_obj = res["question"]
+    correct_text = q_obj["opts"][q_obj["ans"]]
+
+    if res["already_answered"]:
+        await callback.answer("Bugungi savolga allaqachon javob bergansiz!", show_alert=True)
+        return
+
+    status_line = (
+        f"🎉 <b>To'g'ri javob!</b> (+{res['xp_earned']} XP)"
+        if res["is_correct"]
+        else f"💡 <b>Bu safar xato bo'ldi</b> (+{res['xp_earned']} XP urinish uchun)"
+    )
+    bonus_block = f"\n🎊 <b>{html.escape(res['bonus_label'])}</b>" if res["bonus_label"] else ""
+    reply_txt = (
+        f"{status_line}{bonus_block}\n\n"
+        f"✅ To'g'ri javob: <b>{html.escape(correct_text)}</b>\n"
+        f"🧠 Izoh: {html.escape(q_obj['exp'])}\n\n"
+        f"🔥 Streak: <b>{prog['streak']} kun</b> (rekord: {prog['best_streak']} kun)\n"
+        f"⭐ Jami XP: <b>{prog['xp']} XP</b>"
+    )
+    if callback.message:
+        try:
+            await callback.message.edit_text(
+                reply_txt,
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🏆 Haftalik Top", callback_data="weekly_top_open")],
+                    [InlineKeyboardButton(text="🏅 Sertifikatim", callback_data="my_certificate_pdf")],
+                ]),
+                parse_mode="HTML",
+            )
+        except Exception:
+            await callback.message.answer(reply_txt, parse_mode="HTML")
+    await callback.answer(f"+{res['xp_earned']} XP!")
+
+
+# --- HAFTALIK TOP MAKTABLAR REYTINGI ---
+def build_weekly_leaderboard_text(viewer_user_id: int | None = None) -> str:
+    cutoff_date = (datetime.now(TASHKENT_TZ) - timedelta(days=6)).strftime("%Y-%m-%d")
+    cutoff_dt = (datetime.now(TASHKENT_TZ) - timedelta(days=7)).strftime("%Y-%m-%d 00:00:00")
+
+    school_stats: dict[int, dict] = defaultdict(lambda: {"points": 0.0, "tests": 0, "quizzes": 0, "pct_sum": 0.0})
+
+    for r in test_results:
+        saved = str(r.get("saved_at") or "")
+        if saved and saved < cutoff_dt:
+            continue
+        sid_raw = str(r.get("schoolId") or "")
+        if not sid_raw.isdigit():
+            continue
+        sid = int(sid_raw)
+        pct = float(r.get("pct") or 0)
+        school_stats[sid]["tests"] += 1
+        school_stats[sid]["pct_sum"] += pct
+        school_stats[sid]["points"] += 20.0 + (pct * 0.5)
+
+    with _get_db_conn() as conn:
+        dq_rows = conn.execute(
+            "SELECT school_id, COUNT(*), SUM(is_correct) FROM daily_quiz_log WHERE quiz_date >= ? GROUP BY school_id",
+            (cutoff_date,),
+        ).fetchall()
+        top_users_rows = conn.execute(
+            "SELECT user_id, xp, streak FROM user_progress ORDER BY xp DESC, streak DESC LIMIT 5"
+        ).fetchall()
+
+    for sid, cnt, corr in dq_rows:
+        if sid and int(sid) > 0:
+            s = school_stats[int(sid)]
+            s["quizzes"] += int(cnt or 0)
+            s["points"] += int(cnt or 0) * 10.0 + int(corr or 0) * 5.0
+
+    ranked_schools = sorted(
+        school_stats.items(),
+        key=lambda kv: (kv[1]["points"], kv[1]["tests"] + kv[1]["quizzes"]),
+        reverse=True,
+    )
+
+    lines = [
+        f"🏆 <b>Haftalik Top Maktablar Reytingi</b>",
+        f"<i>Oxirgi 7 kun ({cutoff_date} dan boshlab)</i>\n",
+    ]
+    medals = ["🥇", "🥈", "🥉"]
+    if not ranked_schools:
+        lines.append("Hozircha bu hafta faollik qayd etilmagan. Birinchi bo'lib <b>Kunlik savol</b> yoki test ishlang!")
+    else:
+        for idx, (sid, st) in enumerate(ranked_schools[:10], start=1):
+            badge = medals[idx - 1] if idx <= 3 else f"{idx}."
+            avg_txt = f" · o'rt. {st['pct_sum']/st['tests']:.0f}%" if st["tests"] > 0 else ""
+            lines.append(
+                f"{badge} <b>{sid}-maktab</b> — <b>{int(round(st['points']))} ball</b> "
+                f"({st['tests']} test, {st['quizzes']} kunlik{avg_txt})"
+            )
+
+    if viewer_user_id and viewer_user_id in registered_users:
+        my_school = int(registered_users[viewer_user_id].get("school") or 0)
+        pos = next((i for i, (s, _) in enumerate(ranked_schools, 1) if s == my_school), None)
+        if my_school:
+            if pos:
+                lines.append(f"\n📍 Sizning maktabingiz ({my_school}-maktab): <b>{pos}-o'rin</b>")
+            else:
+                lines.append(f"\n📍 Sizning maktabingiz ({my_school}-maktab): hali ball yo'q — birinchi ballni qo'shing!")
+
+    if top_users_rows:
+        lines.append("\n⭐ <b>Eng faol ishtirokchilar (XP / Streak):</b>")
+        for idx, (uid, xp, streak) in enumerate(top_users_rows, start=1):
+            u = registered_users.get(int(uid)) or {}
+            uname = html.escape(str(u.get("full_name") or f"Ishtirokchi #{uid}"))
+            sch = f" ({u['school']}-m.)" if u.get("school") else ""
+            lines.append(f"{idx}. {uname}{sch} — <b>{xp} XP</b> · 🔥 {streak} kun")
+
+    lines.append("\n💡 <i>Har bir test +20 ball (+foiz bonusi), kunlik savol +10–15 ball beradi!</i>")
+    return "\n".join(lines)
+
+
+@router.message(Command("top"))
+async def cmd_top(message: Message) -> None:
+    uid = message.from_user.id if message.from_user else None
+    await message.answer(
+        build_weekly_leaderboard_text(uid),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🔥 Kunlik savol (+XP)", callback_data="daily_quiz_open")],
+        ]),
+        parse_mode="HTML",
+    )
+
+
+@router.callback_query(F.data == "weekly_top_open")
+async def cb_weekly_top_open(callback: CallbackQuery) -> None:
+    if callback.message:
+        await callback.message.answer(
+            build_weekly_leaderboard_text(callback.from_user.id),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🔥 Kunlik savol (+XP)", callback_data="daily_quiz_open")],
+            ]),
+            parse_mode="HTML",
+        )
+    await callback.answer()
+
+
+# --- PREMIUM PDF SERTIFIKAT GENERATOR (REPORTLAB + QR + OLTIN MUHR) ---
+def _safe_pdf_text(val: str) -> str:
+    """Standart shriftlarda muammosiz chiqishi uchun maxsus tirnoqlarni tozalaydi."""
+    s = str(val or "").strip()
+    return (
+        s.replace("‘", "'")
+        .replace("’", "'")
+        .replace("ʻ", "'")
+        .replace("ʼ", "'")
+        .replace("“", '"')
+        .replace("”", '"')
+        .replace("—", "-")
+        .replace("–", "-")
+    )
+
+
+def _register_cert_fonts() -> tuple[str, str]:
+    try:
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        candidates = [
+            ("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+            ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        ]
+        for bold_p, reg_p in candidates:
+            if Path(bold_p).exists() and Path(reg_p).exists():
+                if "KarmanaBold" not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont("KarmanaBold", bold_p))
+                if "KarmanaReg" not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont("KarmanaReg", reg_p))
+                return "KarmanaBold", "KarmanaReg"
+    except Exception:
+        pass
+    return "Times-Bold", "Helvetica"
+
+
+def generate_certificate_pdf(
+    full_name: str,
+    school_id: int | str,
+    role: str,
+    achievement_title: str,
+    score_label: str,
+    cert_id: str,
+    issue_date: str | None = None,
+    verify_url: str | None = None,
+) -> bytes:
+    from reportlab.graphics import renderPDF
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    from reportlab.graphics.shapes import Drawing
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.pdfgen import canvas as pdf_canvas
+
+    buf = io.BytesIO()
+    page_w, page_h = landscape(A4)
+    c = pdf_canvas.Canvas(buf, pagesize=(page_w, page_h))
+    font_bold, font_reg = _register_cert_fonts()
+
+    issue_str = issue_date or datetime.now(TASHKENT_TZ).strftime("%d.%m.%Y")
+    name_txt = _safe_pdf_text(full_name or "Ishtirokchi")
+    school_txt = _safe_pdf_text(f"{school_id}-maktab" if school_id else "Karmana tumani")
+    role_txt = _safe_pdf_text(role or "Foydalanuvchi")
+    ach_txt = _safe_pdf_text(achievement_title or "Karmana Ta'lim Sifati Platformasi")
+    score_txt = _safe_pdf_text(score_label or "Faol ishtirokchi")
+    verify_payload = verify_url or f"{APP_URL}?cert={cert_id}"
+
+    navy = colors.HexColor("#0F2957")
+    navy_deep = colors.HexColor("#091936")
+    gold = colors.HexColor("#C99A2E")
+    gold_light = colors.HexColor("#E8C97A")
+    ivory = colors.HexColor("#FCF9F2")
+    slate = colors.HexColor("#334155")
+    muted = colors.HexColor("#64748B")
+
+    # 1. Ivory background
+    c.setFillColor(ivory)
+    c.rect(0, 0, page_w, page_h, fill=1, stroke=0)
+
+    # 2. Subtle geometric corner accents (deep navy triangles)
+    corner_s = 72
+    c.setFillColor(navy)
+    for pts in [
+        [(0, page_h), (corner_s, page_h), (0, page_h - corner_s)],
+        [(page_w, page_h), (page_w - corner_s, page_h), (page_w, page_h - corner_s)],
+        [(0, 0), (corner_s, 0), (0, corner_s)],
+        [(page_w, 0), (page_w - corner_s, 0), (page_w, corner_s)],
+    ]:
+        p = c.beginPath()
+        p.moveTo(pts[0][0], pts[0][1])
+        p.lineTo(pts[1][0], pts[1][1])
+        p.lineTo(pts[2][0], pts[2][1])
+        p.close()
+        c.drawPath(p, fill=1, stroke=0)
+
+    # 3. Gold outer & inner ornamental frames
+    c.setStrokeColor(navy)
+    c.setLineWidth(5)
+    c.rect(24, 24, page_w - 48, page_h - 48, fill=0, stroke=1)
+
+    c.setStrokeColor(gold)
+    c.setLineWidth(2.2)
+    c.rect(34, 34, page_w - 68, page_h - 68, fill=0, stroke=1)
+
+    c.setStrokeColor(gold_light)
+    c.setLineWidth(0.9)
+    c.rect(40, 40, page_w - 80, page_h - 80, fill=0, stroke=1)
+
+    # Subtle watermark text
+    c.saveState()
+    c.setFillColor(colors.Color(0.06, 0.16, 0.34, alpha=0.035))
+    c.setFont(font_bold, 58)
+    c.translate(page_w / 2, page_h / 2 - 12)
+    c.rotate(18)
+    c.drawCentredString(0, 0, "KARMANA 2026")
+    c.restoreState()
+
+    # 4. Top navy ribbon banner
+    banner_w, banner_h = 460, 34
+    bx = (page_w - banner_w) / 2
+    by = page_h - 92
+    c.setFillColor(navy)
+    c.roundRect(bx, by, banner_w, banner_h, 8, fill=1, stroke=0)
+    c.setStrokeColor(gold)
+    c.setLineWidth(1.2)
+    c.roundRect(bx + 2, by + 2, banner_w - 4, banner_h - 4, 7, fill=0, stroke=1)
+    c.setFillColor(gold_light)
+    c.setFont(font_bold, 11.5)
+    c.drawCentredString(page_w / 2, by + 12, "KARMANA TUMANI TA'LIM SIFATI PLATFORMASI · 2026")
+
+    # 5. Main Title
+    c.setFillColor(navy_deep)
+    c.setFont(font_bold, 40)
+    c.drawCentredString(page_w / 2, page_h - 156, "SERTIFIKAT")
+
+    c.setFillColor(gold)
+    c.setFont(font_bold, 11)
+    c.drawCentredString(page_w / 2, page_h - 178, "FAXRIY E'TIROF VA YUTUQ HUJJATI")
+
+    # Ornamental divider line with center diamond
+    div_y = page_h - 194
+    c.setStrokeColor(gold)
+    c.setLineWidth(1.2)
+    c.line(page_w / 2 - 180, div_y, page_w / 2 - 14, div_y)
+    c.line(page_w / 2 + 14, div_y, page_w / 2 + 180, div_y)
+    c.setFillColor(gold)
+    dm = c.beginPath()
+    dm.moveTo(page_w / 2, div_y + 6)
+    dm.lineTo(page_w / 2 + 6, div_y)
+    dm.lineTo(page_w / 2, div_y - 6)
+    dm.lineTo(page_w / 2 - 6, div_y)
+    dm.close()
+    c.drawPath(dm, fill=1, stroke=0)
+
+    # 6. Recipient label & name
+    c.setFillColor(muted)
+    c.setFont(font_reg, 12.5)
+    c.drawCentredString(page_w / 2, page_h - 224, "Ushbu sertifikat quyidagi ishtirokchiga taqdim etiladi:")
+
+    # Fit font size if name is long
+    name_size = 30 if len(name_txt) <= 28 else 24 if len(name_txt) <= 38 else 19
+    c.setFillColor(navy)
+    c.setFont(font_bold, name_size)
+    c.drawCentredString(page_w / 2, page_h - 266, name_txt)
+
+    # Gold underline under name
+    c.setStrokeColor(gold)
+    c.setLineWidth(1.6)
+    c.line(page_w / 2 - 210, page_h - 278, page_w / 2 + 210, page_h - 278)
+
+    # School & role line
+    c.setFillColor(slate)
+    c.setFont(font_bold, 13.5)
+    c.drawCentredString(page_w / 2, page_h - 304, f"{school_txt}  ·  {role_txt}")
+
+    # Achievement description
+    c.setFillColor(slate)
+    c.setFont(font_reg, 12)
+    c.drawCentredString(page_w / 2, page_h - 332, ach_txt)
+
+    # 7. Score / Achievement Pill Card
+    pill_w, pill_h = 380, 44
+    px = (page_w - pill_w) / 2
+    py = page_h - 392
+    c.setFillColor(colors.HexColor("#EEF2FF"))
+    c.setStrokeColor(gold)
+    c.setLineWidth(1.4)
+    c.roundRect(px, py, pill_w, pill_h, 10, fill=1, stroke=1)
+    c.setFillColor(navy)
+    c.setFont(font_bold, 15)
+    c.drawCentredString(page_w / 2, py + 16, score_txt)
+
+    # 8. Bottom Left: Date, Cert ID & Signature line
+    left_x = 84
+    c.setStrokeColor(navy)
+    c.setLineWidth(1)
+    c.line(left_x, 114, left_x + 200, 114)
+    c.setFillColor(navy)
+    c.setFont(font_bold, 10.5)
+    c.drawString(left_x, 98, "Zuhra AI · Platforma Ma'muriyati")
+    c.setFillColor(muted)
+    c.setFont(font_reg, 9.5)
+    c.drawString(left_x, 82, f"Berilgan sana: {issue_str}")
+    c.drawString(left_x, 68, f"Sertifikat ID: {cert_id}")
+
+    # 9. Bottom Center: Gold Medallion Seal
+    sx, sy = page_w / 2, 112
+    c.setFillColor(gold)
+    c.circle(sx, sy, 48, fill=1, stroke=0)
+    c.setFillColor(navy)
+    c.circle(sx, sy, 41, fill=1, stroke=0)
+    c.setStrokeColor(gold_light)
+    c.setLineWidth(1.3)
+    c.circle(sx, sy, 36, fill=0, stroke=1)
+    c.setFillColor(gold_light)
+    c.setFont(font_bold, 8.2)
+    c.drawCentredString(sx, sy + 12, "KARMANA")
+    c.setFont(font_bold, 11)
+    c.drawCentredString(sx, sy - 3, "· 2026 ·")
+    c.setFont(font_bold, 6.4)
+    c.drawCentredString(sx, sy - 16, "TASDIQLANGAN")
+
+    # 10. Bottom Right: Real QR Code
+    qr_size = 78
+    qx = page_w - 84 - qr_size
+    qy = 68
+    c.setFillColor(colors.white)
+    c.setStrokeColor(gold)
+    c.setLineWidth(1.2)
+    c.roundRect(qx - 5, qy - 5, qr_size + 10, qr_size + 10, 6, fill=1, stroke=1)
+    qr_widget = QrCodeWidget(verify_payload)
+    bounds = qr_widget.getBounds()
+    bw = bounds[2] - bounds[0]
+    bh = bounds[3] - bounds[1]
+    d = Drawing(qr_size, qr_size, transform=[qr_size / bw, 0, 0, qr_size / bh, 0, 0])
+    d.add(qr_widget)
+    renderPDF.draw(d, c, qx, qy)
+    c.setFillColor(muted)
+    c.setFont(font_reg, 7.5)
+    c.drawCentredString(qx + qr_size / 2, qy - 16, "QR tekshiruv")
+
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def build_user_certificate_data(user_id: int) -> dict:
+    u = registered_users.get(user_id) or {}
+    prog = get_user_progress(user_id)
+    full_name = str(u.get("full_name") or f"Ishtirokchi #{user_id}")
+    school_id = u.get("school") or ""
+    role = str(u.get("role") or "O'quvchi")
+
+    # Foydalanuvchining eng yaxshi test natijasini qidirish
+    user_key = f"tg:{user_id}"
+    best_rec = None
+    best_pct = -1.0
+    for r in test_results:
+        if r.get("tg_user_id") == user_id or (
+            u.get("full_name")
+            and str(r.get("name", "")).strip().lower() == str(u["full_name"]).strip().lower()
+            and str(r.get("schoolId", "")) == str(school_id)
+        ):
+            pct = float(r.get("pct") or 0)
+            if pct > best_pct:
+                best_pct = pct
+                best_rec = r
+
+    if best_rec is not None:
+        subj = str(best_rec.get("subject") or "Diagnostik test")
+        ach = f'"{subj}" yo\'nalishida muvaffaqiyatli natija ko\'rsatgani uchun'
+        score_lbl = f"Natija: {best_rec.get('score', 0)} / {best_rec.get('maxScore', 100)} ball ({best_rec.get('pct', 0)}%)"
+    else:
+        ach = "Karmana Tumani Ta'lim Sifati Platformasida faol ishtirok etgani uchun"
+        score_lbl = f"Faollik: {prog['xp']} XP  ·  Eng yaxshi seriya: {prog['best_streak']} kun"
+
+    cert_hash = hashlib.sha256(f"{user_id}:{school_id}:{score_lbl}".encode("utf-8")).hexdigest()[:8].upper()
+    cert_id = f"KRM-2026-{cert_hash}"
+    return {
+        "full_name": full_name,
+        "school_id": school_id,
+        "role": role,
+        "achievement_title": ach,
+        "score_label": score_lbl,
+        "cert_id": cert_id,
+    }
+
+
+async def _send_certificate_to_user(target_msg: Message, user_id: int) -> None:
+    if user_id not in registered_users:
+        await target_msg.answer(
+            "🏅 Sertifikat olish uchun avval ro'yxatdan o'ting (/start buyrug'ini bosing)."
+        )
+        return
+    data = build_user_certificate_data(user_id)
+    try:
+        pdf_bytes = generate_certificate_pdf(**data)
+    except Exception as exc:
+        logging.warning("PDF sertifikat yaratishda xatolik: %s", exc)
+        await target_msg.answer(
+            "⚠️ Serverda <code>reportlab</code> kutubxonasi o'rnatilmagan. "
+            "Render'da <code>pip install reportlab</code> qo'shing.",
+            parse_mode="HTML",
+        )
+        return
+
+    fname = f"karmana_sertifikat_{data['cert_id']}.pdf"
+    await target_msg.answer_document(
+        document=BufferedInputFile(pdf_bytes, filename=fname),
+        caption=(
+            f"🏅 <b>Sertifikatingiz tayyor!</b>\n"
+            f"👤 {html.escape(data['full_name'])}\n"
+            f"📊 {html.escape(data['score_label'])}\n"
+            f"🆔 <code>{data['cert_id']}</code>"
+        ),
+        parse_mode="HTML",
+    )
+
+
+@router.message(Command("cert"))
+async def cmd_cert(message: Message) -> None:
+    if message.from_user:
+        await _send_certificate_to_user(message, message.from_user.id)
+
+
+@router.callback_query(F.data == "my_certificate_pdf")
+async def cb_my_certificate_pdf(callback: CallbackQuery) -> None:
+    if callback.message:
+        await callback.answer("PDF sertifikat tayyorlanmoqda...")
+        await _send_certificate_to_user(callback.message, callback.from_user.id)
+    else:
+        await callback.answer()
+
+
+async def handle_certificate_api(request: web.Request) -> web.Response:
+    if not _check_rate_limit(request, "cert", limit=10, window_sec=60):
+        return web.Response(text="Too many requests", status=429)
+    user_key, tg_user = _resolve_request_user_key(request)
+    uid = int(tg_user["id"]) if tg_user and tg_user.get("id") else 0
+    if not uid:
+        q_uid = request.query.get("user_id", "").strip()
+        if q_uid.isdigit():
+            uid = int(q_uid)
+    if not uid or uid not in registered_users:
+        return web.json_response({"ok": False, "error": "User not registered"}, status=404)
+    data = build_user_certificate_data(uid)
+    try:
+        pdf_bytes = generate_certificate_pdf(**data)
+    except Exception as exc:
+        logging.warning("Certificate API error: %s", exc)
+        return web.json_response({"ok": False, "error": "PDF library unavailable"}, status=500)
+    return web.Response(
+        body=pdf_bytes,
+        content_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="karmana_sertifikat_{data["cert_id"]}.pdf"'
+        },
+    )
+
+
+async def daily_reminder_loop(bot: Bot) -> None:
+    """Har kuni soat 19:00 (Toshkent vaqti) da kunlik savolni ishlamaganlarga eslatma yuboradi."""
+    while True:
+        try:
+            now_t = datetime.now(TASHKENT_TZ)
+            today_str = now_t.strftime("%Y-%m-%d")
+            if now_t.hour == 19 and now_t.minute < 30:
+                with _get_db_conn() as conn:
+                    rows = conn.execute(
+                        "SELECT user_id, last_quiz_date, last_reminded_date, streak FROM user_progress"
+                    ).fetchall()
+                prog_map = {int(r[0]): (r[1], r[2], int(r[3] or 0)) for r in rows}
+
+                reminded_ids = []
+                for uid in list(registered_users.keys()):
+                    last_q, last_rem, cur_streak = prog_map.get(uid, (None, None, 0))
+                    if last_q == today_str or last_rem == today_str:
+                        continue
+                    try:
+                        streak_note = (
+                            f"🔥 <b>{cur_streak} kunlik</b> seriyangiz uzilib qolmasin!"
+                            if cur_streak > 0
+                            else "⭐ Bugungi savolga javob berib <b>+15 XP</b> yuting!"
+                        )
+                        await bot.send_message(
+                            uid,
+                            f"⏰ <b>Kunlik savol vaqti!</b>\n{streak_note}",
+                            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                                [InlineKeyboardButton(text="🔥 Kunlik savolni ochish", callback_data="daily_quiz_open")],
+                            ]),
+                            parse_mode="HTML",
+                        )
+                        reminded_ids.append(uid)
+                        await asyncio.sleep(0.08)
+                    except Exception:
+                        pass
+
+                if reminded_ids:
+                    with _get_db_conn() as conn:
+                        for uid in reminded_ids:
+                            conn.execute(
+                                "INSERT INTO user_progress(user_id, last_reminded_date) VALUES (?, ?) "
+                                "ON CONFLICT(user_id) DO UPDATE SET last_reminded_date=excluded.last_reminded_date",
+                                (uid, today_str),
+                            )
+                        conn.commit()
+                    logging.info("Kunlik eslatma yuborildi: %d foydalanuvchi", len(reminded_ids))
+        except Exception as exc:
+            logging.warning("daily_reminder_loop xatolik: %s", exc)
+        await asyncio.sleep(1500)
+
+
 async def start_web_server() -> web.AppRunner:
-    app = web.Application()
+    global http_session
+    if http_session is None or http_session.closed:
+        http_session = ClientSession(timeout=ClientTimeout(total=15))
+
+    app = web.Application(client_max_size=2 * 1024 * 1024)
     app.router.add_get("/", handle_index)
     app.router.add_get("/index.html", handle_index)
     app.router.add_get("/health", handle_health)
@@ -10797,7 +12412,10 @@ async def start_web_server() -> web.AppRunner:
     app.router.add_get("/api/questions/used", handle_get_used_questions)
     app.router.add_post("/api/questions/reserve", handle_reserve_questions)
     app.router.add_get("/api/admin/stats", handle_admin_stats)
+    app.router.add_post("/api/admin/stats", handle_admin_stats)
     app.router.add_get("/api/admin/export", handle_admin_export)
+    app.router.add_post("/api/admin/export", handle_admin_export)
+    app.router.add_get("/api/certificate", handle_certificate_api)
 
     runner = web.AppRunner(app)
     await runner.setup()
@@ -10809,7 +12427,7 @@ async def start_web_server() -> web.AppRunner:
 
 
 async def main() -> None:
-    global bot_instance
+    global bot_instance, http_session
     load_data_store()
     runner = await start_web_server()
     bot = None
@@ -10828,11 +12446,20 @@ async def main() -> None:
         dp.include_router(router)
 
         await bot.delete_webhook(drop_pending_updates=False)
+        reminder_task = None
+        if ENABLE_DAILY_REMINDER:
+            reminder_task = asyncio.create_task(daily_reminder_loop(bot))
         logging.info("Telegram bot polling ishga tushmoqda...")
-        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+        try:
+            await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+        finally:
+            if reminder_task is not None:
+                reminder_task.cancel()
     finally:
         if bot is not None:
             await bot.session.close()
+        if http_session is not None and not http_session.closed:
+            await http_session.close()
         await runner.cleanup()
 
 
