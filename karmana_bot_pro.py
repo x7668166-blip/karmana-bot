@@ -10584,16 +10584,16 @@ def is_admin_user(user_id: int) -> bool:
     return user_id in authenticated_admins or user_id in ADMIN_IDS
 
 
-def main_menu_keyboard(lang: str = "uz") -> InlineKeyboardMarkup:
+def main_menu_keyboard(lang: str = "uz", user_id: int | None = None) -> InlineKeyboardMarkup:
     t = I18N_BOT.get(lang, I18N_BOT["uz"])
     ext_labels = {
-        "uz": ("🔥 Kunlik savol (+XP)", "🏆 Haftalik Top", "🏅 Sertifikatim"),
-        "en": ("🔥 Daily Quiz (+XP)", "🏆 Weekly Top", "🏅 My Certificate"),
-        "de": ("🔥 Tagesfrage (+XP)", "🏆 Wochen-Top", "🏅 Mein Zertifikat"),
-        "fr": ("🔥 Quiz du jour (+XP)", "🏆 Top Hebdo", "🏅 Mon Certificat"),
-        "ru": ("🔥 Вопрос дня (+XP)", "🏆 Топ недели", "🏅 Мой сертификат"),
-        "tr": ("🔥 Günlük Soru (+XP)", "🏆 Haftalık Top", "🏅 Sertifikam"),
-    }.get(lang, ("🔥 Kunlik savol (+XP)", "🏆 Haftalik Top", "🏅 Sertifikatim"))
+        "uz": ("🔥 Kunlik savol (+XP)", "🏆 Haftalik Top", "🏅 Sertifikatim", "✏️ Profilni o'zgartirish", "🛠 Admin panel"),
+        "en": ("🔥 Daily Quiz (+XP)", "🏆 Weekly Top", "🏅 My Certificate", "✏️ Edit Profile", "🛠 Admin Panel"),
+        "de": ("🔥 Tagesfrage (+XP)", "🏆 Wochen-Top", "🏅 Mein Zertifikat", "✏️ Profil ändern", "🛠 Admin-Panel"),
+        "fr": ("🔥 Quiz du jour (+XP)", "🏆 Top Hebdo", "🏅 Mon Certificat", "✏️ Modifier profil", "🛠 Panneau Admin"),
+        "ru": ("🔥 Вопрос дня (+XP)", "🏆 Топ недели", "🏅 Мой сертификат", "✏️ Изменить профиль", "🛠 Админ-панель"),
+        "tr": ("🔥 Günlük Soru (+XP)", "🏆 Haftalık Top", "🏅 Sertifikam", "✏️ Profili Düzenle", "🛠 Yönetici Paneli"),
+    }.get(lang, ("🔥 Kunlik savol (+XP)", "🏆 Haftalik Top", "🏅 Sertifikatim", "✏️ Profilni o'zgartirish", "🛠 Admin panel"))
     buttons = [
         [
             InlineKeyboardButton(
@@ -10614,10 +10614,15 @@ def main_menu_keyboard(lang: str = "uz") -> InlineKeyboardMarkup:
             InlineKeyboardButton(text=t["btn_lang_contest"], callback_data="info_xorijiy"),
         ],
         [
-            InlineKeyboardButton(text=t["btn_help"], callback_data="info_help"),
+            InlineKeyboardButton(text=ext_labels[3], callback_data="edit_profile_start"),
             InlineKeyboardButton(text=t["btn_change_lang"], callback_data="open_lang_picker"),
         ],
+        [
+            InlineKeyboardButton(text=t["btn_help"], callback_data="info_help"),
+        ],
     ]
+    if user_id is not None and is_admin_user(user_id):
+        buttons.append([InlineKeyboardButton(text=ext_labels[4], callback_data="open_admin_panel")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
@@ -10677,7 +10682,7 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
                 school=u["school"],
                 role=html.escape(role_label),
             ),
-            reply_markup=main_menu_keyboard(saved_lang),
+            reply_markup=main_menu_keyboard(saved_lang, user_id=uid),
             parse_mode="HTML",
         )
         return
@@ -10763,7 +10768,7 @@ async def cb_set_lang(callback: CallbackQuery, state: FSMContext) -> None:
         )
         await callback.message.answer(
             t["welcome_back"].format(name=html.escape(u["full_name"]), school=u["school"], role=html.escape(role_label)),
-            reply_markup=main_menu_keyboard(lang),
+            reply_markup=main_menu_keyboard(lang, user_id=user_id),
             parse_mode="HTML",
         )
     else:
@@ -10804,6 +10809,50 @@ async def cmd_admin(message: Message) -> None:
         reply_markup=admin_menu_keyboard(lang),
         parse_mode="HTML",
     )
+
+
+@router.message(Command("profile"))
+async def cmd_profile(message: Message, state: FSMContext) -> None:
+    if not message.from_user:
+        return
+    lang = get_user_lang(message.from_user.id)
+    await state.clear()
+    await prompt_registration(message, state, lang)
+
+
+@router.callback_query(F.data == "edit_profile_start")
+async def cb_edit_profile_start(callback: CallbackQuery, state: FSMContext) -> None:
+    lang = get_user_lang(callback.from_user.id)
+    await state.clear()
+    await callback.answer()
+    if callback.message:
+        await prompt_registration(callback.message, state, lang)
+
+
+@router.callback_query(F.data == "open_admin_panel")
+async def cb_open_admin_panel(callback: CallbackQuery) -> None:
+    user_id = callback.from_user.id
+    lang = get_user_lang(user_id)
+    denied = {"uz": "Ruxsat yo'q!", "en": "Access denied!", "de": "Zugriff verweigert!", "fr": "Accès refusé !", "ru": "Доступ запрещён!", "tr": "Erişim reddedildi!"}.get(lang, "Access denied!")
+    if not is_admin_user(user_id):
+        await callback.answer(denied, show_alert=True)
+        return
+    leader_count = sum(1 for r in test_results if r.get("role") == "Maktab rahbari")
+    admin_hdr = {
+        "uz": "🛠 <b>Admin boshqaruv paneli</b>\n\n👥 Botdan ro'yxatdan o'tganlar: <b>{u}</b>\n📝 Jami test natijalari: <b>{r}</b>\n🧑‍💼 Rahbarlar testlari: <b>{l}</b>",
+        "en": "🛠 <b>Admin Panel</b>\n\n👥 Registered users: <b>{u}</b>\n📝 Total test results: <b>{r}</b>\n🧑‍💼 Leader tests (AI): <b>{l}</b>",
+        "de": "🛠 <b>Admin-Panel</b>\n\n👥 Registrierte Nutzer: <b>{u}</b>\n📝 Testergebnisse gesamt: <b>{r}</b>\n🧑‍💼 Schulleitungstests (KI): <b>{l}</b>",
+        "fr": "🛠 <b>Panneau Admin</b>\n\n👥 Utilisateurs inscrits : <b>{u}</b>\n📝 Résultats de tests : <b>{r}</b>\n🧑‍💼 Tests direction (IA) : <b>{l}</b>",
+        "ru": "🛠 <b>Админ-панель</b>\n\n👥 Зарегистрировано пользователей: <b>{u}</b>\n📝 Всего результатов тестов: <b>{r}</b>\n🧑‍💼 Тесты руководителей (ИИ): <b>{l}</b>",
+        "tr": "🛠 <b>Yönetici Paneli</b>\n\n👥 Kayıtlı kullanıcılar: <b>{u}</b>\n📝 Toplam test sonuçları: <b>{r}</b>\n🧑‍💼 Müdür testleri (YZ): <b>{l}</b>",
+    }[lang].format(u=len(registered_users), r=len(test_results), l=leader_count)
+    if callback.message:
+        await callback.message.answer(
+            admin_hdr,
+            reply_markup=admin_menu_keyboard(lang),
+            parse_mode="HTML",
+        )
+    await callback.answer()
 
 
 @router.callback_query(F.data == "admin_stats")
@@ -10968,7 +11017,7 @@ async def reg_role(callback: CallbackQuery, state: FSMContext) -> None:
     if callback.message:
         await callback.message.edit_text(
             t["reg_done"].format(name=html.escape(data["full_name"]), school=data["school"], role=html.escape(role_label)),
-            reply_markup=main_menu_keyboard(lang),
+            reply_markup=main_menu_keyboard(lang, user_id=user_id),
             parse_mode="HTML",
         )
     await callback.answer(t["reg_toast"])
