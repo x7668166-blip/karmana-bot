@@ -1896,7 +1896,7 @@ a{{display:inline-block;background:#0369a1;color:#fff;text-decoration:none;paddi
         if path_only == "/api/register":
             full_name = str(payload.get("full_name", "")).strip()
             role = str(payload.get("role", "oqituvchi")).strip()
-            school = str(payload.get("school", "1-maktab")).strip()
+            school = "ALL" if role.lower() in ("admin", "administrator") else str(payload.get("school", "1-maktab")).strip()
             subject = str(payload.get("subject", "Matematika")).strip()
             raw_uid = payload.get("user_id")
             try:
@@ -1931,7 +1931,7 @@ a{{display:inline-block;background:#0369a1;color:#fff;text-decoration:none;paddi
             tg_username = str(payload.get("tg_username", "")).strip().lstrip("@")
             raw_full_name = str(payload.get("full_name", "Foydalanuvchi")).strip()
             role = str(payload.get("role", "oqituvchi")).strip()
-            school = str(payload.get("school", "1-maktab")).strip()
+            school = "ALL" if role.lower() in ("admin", "administrator") else str(payload.get("school", "1-maktab")).strip()
             category = str(payload.get("category", "attestation")).strip()
             subject = str(payload.get("subject", "Matematika")).strip()
             title = str(payload.get("title", category)).strip()
